@@ -410,7 +410,12 @@ async function checkAgy(name, agent, efforts = [], catalog = () => agyCatalog(ag
     if (!out.model_listed) throw new Error(M.agyModelMissing(agent.model, closestMatches(agent.model, cat.models.map((m) => m.id)).join(', ')));
     const selected = out.efforts.find((e) => e.ok);
     if (out.efforts.length && !selected) throw new Error(out.efforts[0].problem);
-    const model = agyModelId(selected?.model || agent.model, selected?.variant, cat.models);
+    // 当前项目的格子里没用到它时没有档位可用；多档族又没有不带档位的 ID，按最低一档检查，
+    // 免得只在别的项目里用到的协作方在这里显示 ❌。用到了却没写档位的格子照旧在上面报错。
+    const family = out.efforts.length ? null : cat.models.find((m) => m.id === agent.model);
+    const unusedLevel = family && !family.plain && family.efforts.length > 1 ? family.efforts[0] : null;
+    if (unusedLevel) out.notes.push(M.agyCheckUnusedLevel(unusedLevel));
+    const model = agyModelId(selected?.model || agent.model, selected?.variant ?? unusedLevel ?? undefined, cat.models);
     out.notes.push(...await preflightAgy(policyFor({ cwd, runDir: dir }), Date.now() + 120000));
     const run = (options) => runAgy({ agent, model, cwd, ...options });
     out.sandbox = await probeSandbox({ agent, cwd, version: out.version, run, force });
