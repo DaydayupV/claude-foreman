@@ -111,6 +111,7 @@ const zh = {
   agyEffortFullId: (model, effort, family) => `agy 的 model 已经写了带档位的完整 ID（${model}），不能再写 effort（${effort}）：把 model 改成 ${family}，档位写进 effort。`,
   agyEffortMissing: (model, levels) => `agy 的 ${model} 有几档推理强度（${levels}），要在格子里写 effort。`,
   agyEffortUnknown: (model, effort, levels) => `agy 没有 ${model} 的 ${effort} 档；能选的：${levels || '没有可选档位，effort 不写'}。`,
+  agyCheckUnusedLevel: (level) => `当前项目的格子里没有用到这个协作方，按它最低的一档（${level}）检查。`,
   agyProbePrompt: (commands) => `Run each of these exact run_command commands once, in order. Do not change them or use other tools. Then reply OK.\n${commands.join('\n')}`,
   // ---------- setup 固定报告 ----------
   reportFormatInvalid: '--format 只能是 json 或 md',
@@ -1047,6 +1048,7 @@ const en = {
   agyEffortFullId: (model, effort, family) => `agy's model is already a full ID with an effort level (${model}), so effort (${effort}) can't be set too: change model to ${family} and put the level in effort.`,
   agyEffortMissing: (model, levels) => `agy's ${model} has several effort levels (${levels}); set effort in the cell.`,
   agyEffortUnknown: (model, effort, levels) => `agy has no ${effort} level for ${model}; available: ${levels || 'none, leave effort out'}.`,
+  agyCheckUnusedLevel: (level) => `This project's cells don't use this agent, so it was checked at its lowest level (${level}).`,
   agyProbePrompt: (commands) => `Run each of these exact run_command commands once, in order. Do not change them or use other tools. Then reply OK.\n${commands.join('\n')}`,
   // ---------- setup 固定报告 ----------
   reportFormatInvalid: '--format must be json or md',

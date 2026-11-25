@@ -195,6 +195,32 @@ test('agy check 和派出按每格组合拒绝缺档位、未知档位，单档�
   assert.ok(output(await run(h, ['--effort', 'max']), 1).errors.includes(M.agyEffortUnknown('gemini-3.8-flash', 'max', 'low / medium / high')));
 });
 
+test('agy check 按最低一档核对当前项目没用到的多档协作方，模型不在清单里的照旧报错', async (t) => {
+  // 只在别的项目的格子里用到的协作方，在这个项目里拿不到档位；多档族没有不带档位的 ID，以前会显示 ❌。
+  const h = sandbox(t); configure(h, (c) => {
+    c.agents.spare = agent();
+    c.agents.gone = { ...agent(), model: 'gemini-9-nope' };
+  }); await install(h); h.scenario({});
+  const before = h.calls().length;
+  const result = output(await h.bridge(['check', '--agent', 'spare'])), spare = result.agents.spare;
+  assert.equal(spare.ok, true, spare.error);
+  assert.deepEqual(spare.efforts, []);
+  assert.ok(spare.notes.includes(M.agyCheckUnusedLevel('low')), JSON.stringify(spare.notes));
+  const call = h.calls().slice(before).find((c) => c.tool === 'agy' && c.args.includes('--model'));
+  assert.equal(call.args[call.args.indexOf('--model') + 1], 'gemini-3.8-flash-low');
+  // 用到的协作方不受影响：格子写了 high 就按 high 查，也不加这条说明。
+  const used = output(await h.bridge(['check', '--agent', 'agy'])).agents.agy;
+  assert.equal(used.ok, true, used.error);
+  assert.equal(used.notes.includes(M.agyCheckUnusedLevel('low')), false);
+  const usedCall = h.calls().filter((c) => c.tool === 'agy' && c.args.includes('--model')).at(-1);
+  assert.equal(usedCall.args[usedCall.args.indexOf('--model') + 1], 'gemini-3.8-flash-high');
+  // 没用到、但配置真坏了：照旧 ❌，不因为没用到就放过。
+  const gone = output(await h.bridge(['check', '--agent', 'gone'])).agents.gone;
+  assert.equal(gone.ok, false);
+  assert.match(gone.error, /gemini-9-nope/);
+  assert.equal(gone.notes.includes(M.agyCheckUnusedLevel('low')), false);
+});
+
 test('项目配置可以调低、调高或改用 agy 默认档位', async (t) => {
   const h = sandbox(t); configure(h);
   for (const effort of ['low', 'max', 'default']) {
