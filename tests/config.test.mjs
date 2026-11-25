@@ -13,10 +13,6 @@ const defaultConfirm = {
   discuss: { start: 'auto', adopt: 'complex' }, run: { start: 'auto' }, review: { start: 'auto', adopt: 'normal' },
   roles: 'auto', image: 'ask',
 };
-const askStartConfirm = {
-  ...defaultConfirm,
-  discuss: { start: 'ask', adopt: 'complex' }, run: { start: 'ask' }, review: { start: 'ask', adopt: 'normal' },
-};
 
 test('没有用户配置时生成初始配置并提示首次使用', async (t) => {
   const h = sandbox(t, { config: false });
@@ -29,7 +25,7 @@ test('没有用户配置时生成初始配置并提示首次使用', async (t) =
   assert.deepEqual(c.effective.agents, {});
   const saved = json(h.userConfig);
   assert.deepEqual(c.effective.dispatch.confirm, defaultConfirm);
-  // 生成的文件不写 confirm，按内置默认值补，dispatch.auto 照样管没写的 start
+  // 生成的文件不写 confirm，按内置默认值补
   assert.equal(Object.hasOwn(saved.dispatch, 'confirm'), false);
   assert.deepEqual(c.effective.dispatch.watch, { terminal: true, web: false });
   assert.equal(Object.hasOwn(saved.dispatch, 'web'), false);
@@ -56,16 +52,21 @@ test('confirm 缺省和单项配置只在内存补默认值，不改写用户文
   }
 });
 
-test('dispatch.auto 关闭时只把没写的 start 补成 ask，简写覆盖所有确认', async (t) => {
+test('忽略残留的 dispatch.auto，没写的 start 按默认值补，简写覆盖所有确认', async (t) => {
   const h = sandbox(t), c = baseConfig();
   c.dispatch.auto = false; h.config(c);
-  assert.deepEqual(output(await h.bridge(['config'])).effective.dispatch.confirm, askStartConfirm);
+  const original = read(h.userConfig);
+  const r = await h.bridge(['config']), { dispatch } = output(r).effective;
+  assert.deepEqual(dispatch.confirm, defaultConfirm);
+  assert.equal(Object.hasOwn(dispatch, 'auto'), false);
+  assert.equal(r.stderr, '');
+  assert.equal(read(h.userConfig), original);
   c.dispatch.confirm = { discuss: { start: 'auto' }, run: { start: 'complex' } }; h.config(c);
   assert.deepEqual(output(await h.bridge(['config'])).effective.dispatch.confirm, {
-    ...askStartConfirm, discuss: defaultConfirm.discuss, run: { start: 'complex' },
+    ...defaultConfirm, run: { start: 'complex' },
   });
   for (const mode of ['ask', 'auto']) {
-    c.dispatch.auto = mode === 'ask'; c.dispatch.confirm = mode; h.config(c);
+    c.dispatch.confirm = mode; h.config(c);
     const before = read(h.userConfig);
     assert.deepEqual(output(await h.bridge(['config'])).effective.dispatch.confirm, {
       discuss: { start: mode, adopt: mode }, run: { start: mode }, review: { start: mode, adopt: mode },
@@ -97,9 +98,10 @@ test('零点十以前的配置自动改写并保留原文备份', async (t) => {
   const c = output(r), migrated = json(h.userConfig);
   assert.equal(read(`${h.userConfig}.bak`), original);
   assert.equal(migrated.auto_dispatch, undefined);
+  assert.equal(migrated.dispatch.auto, undefined);
   assert.equal(migrated.agents['legacy-model'].bin, CODEX);
-  assert.equal(c.effective.dispatch.auto, false);
-  assert.deepEqual(c.effective.dispatch.confirm, askStartConfirm);
+  assert.equal(c.effective.dispatch.auto, undefined);
+  assert.deepEqual(c.effective.dispatch.confirm, defaultConfirm);
   assert.equal(Object.hasOwn(migrated.dispatch, 'confirm'), false);
   assert.deepEqual(c.effective.dispatch.watch, { terminal: false, web: false });
   assert.deepEqual(migrated.dispatch.watch, c.effective.dispatch.watch);
@@ -114,8 +116,11 @@ test('零点十以前的配置自动改写并保留原文备份', async (t) => {
 test('已有的旧结构迁移保留 confirm 原来的写法', async (t) => {
   const h = sandbox(t), c = baseConfig();
   c.auto_dispatch = false; c.dispatch.confirm = { roles: 'ask' }; h.config(c);
-  assert.deepEqual(output(await h.bridge(['config'])).effective.dispatch.confirm, { ...askStartConfirm, roles: 'ask' });
-  assert.deepEqual(json(h.userConfig).dispatch.confirm, c.dispatch.confirm);
+  const { dispatch } = output(await h.bridge(['config'])).effective, migrated = json(h.userConfig);
+  assert.deepEqual(dispatch.confirm, { ...defaultConfirm, roles: 'ask' });
+  assert.equal(dispatch.auto, undefined);
+  assert.equal(migrated.auto_dispatch, undefined);
+  assert.deepEqual(migrated.dispatch.confirm, c.dispatch.confirm);
 });
 
 for (const [name, change, key, reason] of [
@@ -153,7 +158,7 @@ test('项目配置忽略不允许的字段并保留允许的覆盖', async (t) =
     agents: { codex: { bin: 'ignored', model: 'project-model' }, extra: opencodeAgent() },
   });
   const original = read(file), r = await h.bridge(['config', '--cwd', h.cwd]), c = output(r);
-  assert.equal(c.effective.dispatch.auto, true);
+  assert.equal(c.effective.dispatch.auto, undefined);
   assert.deepEqual(c.effective.dispatch.watch, { terminal: false, web: false });
   assert.equal(Object.hasOwn(c.effective.dispatch, 'web'), false);
   assert.equal(c.effective.dispatch.timeout_min, 0.5);

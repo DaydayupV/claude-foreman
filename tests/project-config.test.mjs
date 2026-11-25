@@ -49,7 +49,7 @@ test('项目不允许的顶层字段和 dispatch 字段忽略并提示，max_sea
   const r = await h.bridge(configArgs(h)), out = output(r);
   assert.ok(r.stderr.includes(M.projectIgnored(M.list(ignored), file)));
   assert.deepEqual(out.summary.warnings.find((w) => w.kind === 'project_ignored_keys'), { kind: 'project_ignored_keys', file, keys: ignored, message: M.projectIgnored(M.list(ignored), file) });
-  assert.equal(out.effective.dispatch.timeout_min, 20); assert.equal(out.effective.dispatch.auto, true);
+  assert.equal(out.effective.dispatch.timeout_min, 20); assert.equal(out.effective.dispatch.auto, undefined);
   assert.deepEqual(out.effective.dispatch.confirm, {
     discuss: { start: 'normal', adopt: 'complex' }, run: { start: 'auto' }, review: { start: 'auto', adopt: 'ask' },
     roles: 'auto', image: 'auto',

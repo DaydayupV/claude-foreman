@@ -150,7 +150,7 @@ test('项目整格替换候选、必选、模型和强度，可以打开格子�
   } } });
   const r = await h.bridge(['config', '--cwd', h.cwd]), out = output(r).effective;
   assert.equal(out.agents.codex.model, 'fake-codex');
-  assert.equal(out.dispatch.auto, true);
+  assert.equal(out.dispatch.auto, undefined);
   assert.deepEqual([out.dispatch.discuss_max_rounds, out.dispatch.timeout_min, out.dispatch.stall_min, out.dispatch.busy_ask_min], [5, 2, 3, 4]);
   assert.deepEqual(out.modules.default.run, { ...c.modules.default.run, simple: [{ agent: 'codex' }] });
   assert.equal(out.modules.default.review.simple, 'claude code');

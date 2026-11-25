@@ -89,9 +89,9 @@ test('旧配置里的 dispatch.max_seats 不再使用：照常加载、不限制
 test('读配置时：缺少 modules 补 seats 和 watch，不加 levels，项目配置不改', async (t) => {
   const h = sandbox(t), agents = baseConfig().agents;
   const modules = Object.fromEntries(['discuss', 'review'].map((module) => [module, { seats: DEFAULT_SEATS[module], ...(module === 'review' ? { gap: { simple: false, normal: false, complex: true } } : {}) }]));
-  h.config({ dispatch: { auto: false, runs_dir: null }, agents });
+  h.config({ dispatch: { runs_dir: null }, agents });
   output(await h.bridge(['config']));
-  assert.deepEqual(json(h.userConfig), { dispatch: { auto: false, runs_dir: null, watch: { terminal: true, web: false } }, agents, modules: { default: modules } });
+  assert.deepEqual(json(h.userConfig), { dispatch: { runs_dir: null, watch: { terminal: true, web: false } }, agents, modules: { default: modules } });
   const again = await h.bridge(['config']);
   assert.equal(again.stderr, '');
 

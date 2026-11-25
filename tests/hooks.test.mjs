@@ -40,11 +40,11 @@ for (const legacy of [false, true]) {
   test(`会话提醒带上${legacy ? '旧位置' : '新位置'}偏好并说明项目优先与场景块替换`, async (t) => {
     const h = sandbox(t, { config: false });
     const configFile = legacy ? path.join(h.home, '.claude/codex-bridge.json') : h.userConfig;
-    write(configFile, legacy ? { auto_dispatch: false } : { dispatch: { auto: false }, agents: { model: { type: 'codex cli' } } });
+    write(configFile, legacy ? { auto_dispatch: false } : { dispatch: { confirm: 'ask' }, agents: { model: { type: 'codex cli' } } });
     const user = write(path.join(h.home, legacy ? '.claude/codex-bridge.md' : '.claude/foreman/preferences.md'), '合成用户偏好');
     const project = h.write(legacy ? '.claude/codex-bridge.md' : '.claude/foreman.md', '合成项目偏好');
     const context = output(await h.hook('session-reminder.mjs')).hookSpecificOutput.additionalContext;
-    assert.ok(context.includes(startText.zh.ask));
+    assert.ok(context.includes(legacy ? startText.zh.auto : startText.zh.ask));
     for (const [file, text, source] of [[user, '合成用户偏好', '用户'], [project, '合成项目偏好', '项目']]) {
       assert.ok(context.includes(`${source}偏好文件 ${file}`));
       assert.ok(context.includes(text));
@@ -97,13 +97,13 @@ for (const lang of ['zh', 'en']) test(`会话提醒按开始前确认配置选�
   const h = sandbox(t), c = h.config(), text = startText[lang];
   const list = lang === 'zh' ? '讨论每次、执行 1 级及以上、审查 2 级及以上'
     : 'discussions every time, handoffs at level 1 and up, reviews at level 2 and up';
-  const partial = lang === 'zh' ? '执行 3 级、审查每次' : 'handoffs at level 3, reviews every time';
-  for (const [auto, confirm, expected] of [
-    [true, 'ask', text.ask],
-    [true, { review: { start: 'normal' }, run: { start: 'simple' }, discuss: { start: 'ask' } }, text.mixed(list)],
-    [false, { discuss: { start: 'auto' }, run: { start: 'complex' } }, text.mixed(partial)],
+  const partial = lang === 'zh' ? '执行 3 级' : 'handoffs at level 3';
+  for (const [confirm, expected] of [
+    ['ask', text.ask],
+    [{ review: { start: 'normal' }, run: { start: 'simple' }, discuss: { start: 'ask' } }, text.mixed(list)],
+    [{ discuss: { start: 'auto' }, run: { start: 'complex' } }, text.mixed(partial)],
   ]) {
-    c.dispatch.auto = auto; c.dispatch.confirm = confirm; h.config(c);
+    c.dispatch.confirm = confirm; h.config(c);
     const context = output(await reminder(h, lang)).hookSpecificOutput.additionalContext;
     assert.ok(context.split('\n').includes(expected), context);
   }
@@ -112,8 +112,8 @@ for (const lang of ['zh', 'en']) test(`会话提醒按开始前确认配置选�
 for (const lang of ['zh', 'en']) test(`图像会话提醒只认用户的 auto，项目配置和偏好不能开启 (${lang})`, async (t) => {
   const h = sandbox(t), context = async () => output(await reminder(h, lang)).hookSpecificOutput.additionalContext;
   const ask = lang === 'zh'
-    ? '图形内容走图像模块：每个新的图形交付物开工前先弹窗让用户选路线（dispatch.auto 开着也要弹），不用 run 出图。'
-    : 'Graphics go through the image module: before work starts on each new graphic deliverable, have the user choose the route in a pop-up (even with dispatch.auto on), and never generate images through run.';
+    ? '图形内容走图像模块：每个新的图形交付物开工前先弹窗让用户选路线（开始前节点设成不问也要弹），不用 run 出图。'
+    : 'Graphics go through the image module: before work starts on each new graphic deliverable, have the user choose the route in a pop-up (even when the start points are set not to ask), and never generate images through run.';
   const auto = lang === 'zh'
     ? '图形内容走图像模块：每个新的图形交付物开工前，按用户配置的 dispatch.confirm.image=auto 由你选路线，在回复正文写明路线和理由后直接开工（仍要停下来问的情况见 image.md），不用 run 出图。'
     : 'Graphics go through the image module: before work starts on each new graphic deliverable, pick the route yourself (the user config sets dispatch.confirm.image to auto), state the route and why in your reply and go ahead (image.md lists when to still stop and ask), and never generate images through run.';
@@ -129,19 +129,19 @@ for (const lang of ['zh', 'en']) test(`图像会话提醒只认用户的 auto，
   const automatic = (await context()).split('\n\n')[0];
   assert.ok(automatic.includes(auto));
   assert.ok(automatic.includes(startText[lang].auto));
-  assert.equal(automatic.includes(lang === 'zh' ? 'dispatch.auto 开着也要弹' : 'even with dispatch.auto on'), false);
+  assert.equal(automatic.includes(lang === 'zh' ? '开始前节点设成不问也要弹' : 'even when the start points are set not to ask'), false);
   assert.equal(automatic.replace(auto, ask), baseline);
-  c.dispatch.auto = false; c.dispatch.confirm = 'auto'; h.config(c);
+  c.dispatch.confirm = 'auto'; h.config(c);
   assert.equal((await context()).split('\n\n')[0], automatic);
 });
 
-test('confirm 有非法值或未知键时，图像照常询问，start 按 dispatch.auto 补齐', async (t) => {
+test('confirm 有非法值或未知键时，图像照常询问，start 按默认值补齐', async (t) => {
   const h = sandbox(t), c = h.config();
   c.dispatch.auto = false; h.config(c);
   const context = async () => output(await h.hook('session-reminder.mjs')).hookSpecificOutput.additionalContext;
   const baseline = await context();
-  assert.ok(baseline.includes('图形内容走图像模块：每个新的图形交付物开工前先弹窗让用户选路线（dispatch.auto 开着也要弹），不用 run 出图。'));
-  assert.ok(baseline.includes(startText.zh.ask));
+  assert.ok(baseline.includes('图形内容走图像模块：每个新的图形交付物开工前先弹窗让用户选路线（开始前节点设成不问也要弹），不用 run 出图。'));
+  assert.ok(baseline.includes(startText.zh.auto));
   for (const confirm of [{ image: 'auto', roles: 'bogus' }, { image: 'auto', extra: 'ask' },
     { image: 'auto', discuss: { start: 'auto' }, run: { adopt: 'ask' } }]) {
     c.dispatch.confirm = confirm; h.config(c);

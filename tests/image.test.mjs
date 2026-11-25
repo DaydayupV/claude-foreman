@@ -71,7 +71,7 @@ test('auto 未写 --route-auto 仍检查弹窗，拒绝时追加提示，匹配�
 });
 
 test('简写 auto 可建立自动路线计划并启动，改回 ask 拒绝启动，续接不回查', async (t) => {
-  const h = sandbox(t), c = configure(h); c.dispatch.auto = false; c.dispatch.confirm = 'auto'; h.config(c);
+  const h = sandbox(t), c = configure(h); c.dispatch.confirm = 'auto'; h.config(c);
   const p = output(await h.bridge([...planArgs(h), '--route-auto', '用户指定混合路线']));
   c.dispatch.confirm = 'ask'; h.config(c);
   failed(await h.bridge(launch(p, ['--scope', 'out'])), M.imageRouteAutoOff(p.plan_id));
