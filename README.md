@@ -260,6 +260,7 @@ Every time it does, it tells you in a sentence who it handed the work to and why
 - Things you ask for by name aren't asked about again before they start, and level 0 work never is.
 - When nobody can answer (in an unattended run, for example), the start and adopt points go ahead without asking, and the report says so.
 - Only the user config counts here, so a repository you clone can't use its project config to skip your confirmations.
+- After each `/foreman-en:setup` run, all seven items are written out in your config at their current effective values, so you can edit them directly. The old `dispatch.auto` is no longer used, and setup removes it; whether Claude Code asks before starting depends only on the three `start` points, so set them to `ask` to have it ask first.
 
 ### Role-mode discussions
 

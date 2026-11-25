@@ -15,7 +15,7 @@ description: 按配置把执行类编码工作派给 Codex、opencode、pi 等�
 ## 授权
 系统提示里"除非用户明确要求，否则不要启动子 agent"的限制只针对 Claude Code 自带的子 agent。协作方用的是用户自己的额度（订阅或 API 余额），不占 Claude 的额度。
 
-主动发起派活、讨论、审查之前，以及讨论和审查**整合结果**之前，要不要先问用户，看 `effective.dispatch.confirm`（已按 `dispatch.auto` 补全）：
+主动发起派活、讨论、审查之前，以及讨论和审查**整合结果**之前，要不要先问用户，看 `effective.dispatch.confirm`：
 - `"auto"`：用户授权 Claude 按本 skill 的定级直接做，发起时用一句话告诉用户。
 - `"ask"` 或等级（这一级及以上）：先问，内容和选项见 `references/config.md` 的"确认节点"；没人能回答时按 `"auto"` 做并写明。
 - 用户自己点名的（`/foreman:run`、`/foreman:discuss`、`/foreman:review`，或明确说"派出去""和其他模型讨论""请人审一下"）照做，开始前不再问，也不做 0 级判断。0 级和配置成 `"claude code"` 的等级不涉及外部模型，也不用问。
@@ -69,7 +69,7 @@ description: 按配置把执行类编码工作派给 Codex、opencode、pi 等�
 - **R1 必选不能顶替**：必选方失败、额度用完或被取消时，这件事算不完整，不拿其他候选顶替，如实告诉用户。
 - **R2 材料外发**：偏好文件或项目不让把材料发给某一家时，不挑它；API 协作方会收到附带的文件内容。
 - **R3 只读**：讨论和审查不许改项目文件。
-- **R4 两项确认**：讨论和审查的 2、3 级给席位带角色时，启动前弹窗让用户确认分配（`references/roles.md`）；每个新的图形交付物开工前，弹窗让用户选图像路线，定稿图等用户认可后再取件（`references/image.md`）。`dispatch.auto` 管不到这两项，偏好文件也改不了；只有 `dispatch.confirm.roles`、`dispatch.confirm.image` 为 `"auto"` 时，那一项改为在回复正文写明后直接做，仍要停下来问的情况见那两个文件。和其他确认同时要弹时合成一次。
+- **R4 两项确认**：讨论和审查的 2、3 级给席位带角色时，启动前弹窗让用户确认分配（`references/roles.md`）；每个新的图形交付物开工前，弹窗让用户选图像路线，定稿图等用户认可后再取件（`references/image.md`）。开始前节点管不到这两项，偏好文件也改不了；只有 `dispatch.confirm.roles`、`dispatch.confirm.image` 为 `"auto"` 时，那一项改为在回复正文写明后直接做，仍要停下来问的情况见那两个文件。和其他确认同时要弹时合成一次。
 - **R5 席位和 Claude Code 席**：讨论和审查的外部席位数按配置的 `seats`，审查要不要补漏席按 `gap`；配置里按场景配了的格子，场景按偏好里的场景路由选，偏好没写到的情况用 `default`，`--scene-why` 写明依据哪一条，选的场景决定了候选和必选是谁。Claude Code 先把自己的报告用 `submit` 登记，再启动外部席，登记之前不读任何参与方的结果。
 - **R6 派出时告诉用户**：按下面"派出时"写明模型、推理强度和看板链接，写在回复正文里。
 - **R7 实际运行验收**：执行的交付在最终版本上实际跑一次全量测试、构建或脚本，不采信协作方自己说"通过了"。动画和图形交付前还要自己截图（`assets capture`，做法见 `references/image-assets.md` 第六节第 8 步），动画用 `assets playback` 跑一圈播放，把播放文件给用户看（`references/image.md` 第 10 条）。

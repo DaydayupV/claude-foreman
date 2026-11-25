@@ -10,7 +10,7 @@ Image generation and hand-drawing both go through the image module, never `run`.
 
 ## Workflow and rules
 1. **Scope**: what a model has to draw comes here, whether the deliverable is a bitmap or SVG, HTML, canvas or an animation: photos, illustrations, textures, sprites, covers and hero images, characters and mascots, scenes, illustrated icons, the visuals of UI components, assets to be cut into single pieces or turned into SVG (including illustrations used as whole pieces in SVG, HTML and canvas work and animations), removing the background from an existing image, changes to existing images, plus hand-drawing pieces that bend from the final image and pure vector art. When the user explicitly asks for hand-written SVG or pure code, don't generate images (the route is still settled as item 2 says, as route ④).
-2. **Ask for the route**: before work starts on each new graphic deliverable, have the user choose the route in an AskUserQuestion pop-up, even when `dispatch.auto` is on or the user's own words already settled the route. When the user config sets `dispatch.confirm.image` to `"auto"`, there is no pop-up; follow "Automatic mode" at the end instead. The route decides which cells are used:
+2. **Ask for the route**: before work starts on each new graphic deliverable, have the user choose the route in an AskUserQuestion pop-up, even when the start points are set not to ask or the user's own words already settled the route. When the user config sets `dispatch.confirm.image` to `"auto"`, there is no pop-up; follow "Automatic mode" at the end instead. The route decides which cells are used:
 
    | Route | How | Cells used |
    |---|---|---|

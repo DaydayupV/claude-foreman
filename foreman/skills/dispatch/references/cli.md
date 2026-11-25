@@ -19,6 +19,7 @@ node "<脚本路径>" board  [--replay <对话 id|run_id|组名|all> [--speed <�
 node "<脚本路径>" board --stop（关掉直播看板服务）
 node "<脚本路径>" config [--cwd "<项目目录>"] [--format json|md] [--keep-backup "<备份文件>"]
 node "<脚本路径>" layout [--cwd "<项目目录>"] [--check] [--no-backup]（把配置文件改成一项一行的写法，见下面 check 一节后面）
+node "<脚本路径>" confirm [--write] [--preset default|auto|ask] [--set <节点>=<取值>]... [--no-backup]（把暂停确认按实际生效的值完整写出七项，见下面 layout 那段后面）
 node "<脚本路径>" check  [--agent <协作方>] [--cwd "<项目目录>"] [--format json|md] [--reprobe] [--keep-backup "<备份文件>"]
 node "<脚本路径>" models [--format json|md]
 node "<脚本路径>" agy-guard <install|uninstall|status>（agy 的全局守卫，见下面 check 一节）
@@ -49,6 +50,8 @@ node "<脚本路径>" assets <template|cut|check|diff|layers|patch|trace|capture
 `agy-guard install` 在 `~/.gemini/config/` 下装守卫（先备份 `hooks.json`），`uninstall` 删掉条目和文件，`status` 只读、报告装没装、文件是否一致和正在运行的 agy 任务。装和卸会拿一把跨进程的锁，有 agy 任务在运行时拒绝。**只在用户同意后运行 `install`**（`/foreman:setup` 的弹窗，或者用户明确要求），它改的是用户目录里 agy 的全局配置。
 
 `layout` 把用户配置（和 `--cwd` 项目里的 `.claude/foreman.json`，有的话）的 `modules` 改成一项一行的写法（见 `references/config.md` 的"写法"），内容和键的顺序都不变：已经是这种写法的文件不动；其余的先备份成同目录下的 `<文件名>.layout-<年月日-时分秒>.bak`（`--no-backup` 不备份），再在原文件上直接改写（文件本身不换，单独设过的访问控制、属主和权限都保留），写完读回来和原内容逐项比对，不一致就恢复原文件并报错。用户配置还不存在时报错，先运行 `config` 生成；项目里还是旧文件名 `.claude/codex-bridge.json` 时也认。它不做配置迁移，也不改 `agent-aliases.json`。`--check` 只报告、不写文件。输出 JSON：`files` 里每个文件的 `file`、`kind`（`user` 或 `project`）、`one_line`（改之前是不是这种写法）、`changed`、`backup`。改的是用户自己的文件，**只在用户同意后运行**（`/foreman:setup` 的确认，或者用户明确要求）；`--check` 随时可以跑。
+
+`confirm` 把用户配置里的 `dispatch.confirm` 按实际生效的值完整写出七项（顺序：discuss 的 start、adopt，run 的 start，review 的 start、adopt，roles，image），并删掉已经不再使用的 `dispatch.auto`；`dispatch` 里的其他字段和整份配置的其余部分不动。`--preset default|auto|ask` 先整体换成一套预设，`--set <节点>=<取值>` 再改单个节点，可以写多次（写法见 `references/config.md` 的"确认节点"）。不带 `--write` 只预览。`--write` 时，文件已经是完整七项、值一样、也没有 `dispatch.auto` 的不动；要改时先备份成同目录下的 `<文件名>.setup-<年月日-时分秒>.bak`（`--no-backup` 不备份），再照 `layout` 的做法在原文件上改写、读回比对。文件不是一项一行的写法时报错、不改文件，免得整份配置被重新排版。输出 JSON：`file`、`confirm`（完整七项）、`before`（原来的 `dispatch.confirm`）、`auto_before`（原来的 `dispatch.auto`，只用来提醒）、`changed`、`written`、`removed_auto`、`backup`。`/foreman:setup` 每次结束都运行它；平时改的是用户自己的文件，只在用户要求时运行。
 
 总体 `ok` 只看 Node.js 和被格子引用到的协作方（包括图像格子）；没被引用的不通过只是报告出来，不影响使用。每项不通过时，结果里的 `fix` 写明该怎么处理，转告用户即可。
 

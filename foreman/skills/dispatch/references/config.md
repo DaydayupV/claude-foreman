@@ -51,7 +51,6 @@
 
 | 字段 | 作用 | 默认 |
 |---|---|---|
-| `auto` | Claude 主动发起派活、讨论和审查前要不要先问用户：`true` 时看 `confirm` 里三个"开始前"节点；`false` 时这三个节点没单独写的都按 `"ask"`（见下面的"确认节点"） | `true` |
 | `confirm` | 在哪几处先停下来问用户：讨论、执行、审查开始前，讨论和审查整合前，以及硬规则 R4 的角色分配和图像路线。写法、取值和默认值见下面的"确认节点" | 见"确认节点" |
 | `watch` | 实时查看的开关，写成 `{ "terminal": true, "web": false }`，这两项都要写，还可以加一项 `web_open`：<br>`terminal`：网页看板关着时的终端实时查看。`web` 为 `false`、`terminal` 为 `true` 时，只要派给了其他模型（执行、续接、讨论、审查），任务启动后就打开一个终端标签页、弹出终端面板；`terminal` 为 `false` 时不主动打开。`web` 为 `true` 时只用网页看板，不主动打开终端实时查看。想在终端里看时，两种情况都可以用 `/foreman:watch`。<br>`web`：网页看板，在浏览器里用星图看本机所有 Claude Code 对话和派发进度。`true` 时每次派出都先在对话里给一个网页链接，再启动任务，由你点开在默认浏览器里看；`/foreman:watch` 也会给。看板服务这台电脑上所有对话共用，第一次用到时在后台启动，30 分钟没人看、也没有任务在跑就自己退出，插件被卸载或更新后也会退出。运行时服务约占 100–130 MB 内存，浏览器标签页约 60–90 MB；`/foreman:setup` 按内存决定开不开（总内存不到 8 GB 或可用不到 2 GB 时关着）。<br>`web_open`：可以不写，不写等于 `false`。`web` 和它都是 `true` 时，每个对话第一次派出任务，脚本自己在默认浏览器里打开这个对话的看板，同一个对话以后不再开（标签页关掉了就点对话里的链接；隔了一周以上没派出过的对话，再派出时会再开一次）。只看用户配置，项目配置里写了不起作用。1.2.2 及更早的版本读不了带这一项的配置，中英文两个插件都装着时要一起升级。<br>旧版的写法（`watch` 写 `auto` 或 `off`、另有一个 `web`）照样能读，第一次加载时会先备份、再改写成这种写法 | `{ "terminal": true, "web": false }` |
 | `intro` | 新派出的对话第一次打开实时查看时，先放一段启动动画：模型的像素头像、"正在启动"和几句玩笑，单个模型 5 秒、讨论 10 秒，按任意键跳过，任务提前结束会马上收尾。续接（讨论的下一轮、返工）不放。头像按模型名里的关键字认（gpt、deepseek、glm、kimi、qwen、mimo、minimax、gemini、claude 等），认不出的用 ??? 头像。`false` 关掉 | `true` |
@@ -88,7 +87,8 @@
 - 五个节点：`"auto"` 不问，直接做，开始时在正文里说一句；`"ask"` 每次都问；写等级 `"simple"`、`"normal"`、`"complex"` 表示这一级及以上才问（`"complex"` 只在 3 级问）。
 - `roles`、`image` 只能写 `"ask"` 或 `"auto"`，它们是硬规则 R4 的两项确认。
 - 整体可以简写成 `"confirm": "ask"`（每步都问）或 `"confirm": "auto"`（全自动），七项都取这个值。
-- 没写的项按上面这一套补，老配置也一样。补的值只在内存里，不改写配置文件。`dispatch.auto` 为 `false` 时，三个 `start` 没单独写的按 `"ask"` 算；单独写了的、或者用了简写的，以写的为准。
+- 没写的项按上面这一套补，老配置也一样。补的值只在内存里，插件平时不改写配置文件。
+- 运行 `/foreman:setup` 时，它用 `confirm --write` 把七项按实际生效的值完整写进用户配置，简写也展开成七项；写进去的值和原来实际生效的一样，行为不变。旧版的 `dispatch.auto` 已经不再使用：开始前问不问只看三个 `start`，配置里留着它也不起作用，setup 会顺带删掉。
 - `config` 输出的 `effective.dispatch.confirm` 是补全后的结果，按它判断。
 - `/foreman:setup` 有三套预设：默认（上面这一套）、全自动、每步都问。
 
@@ -434,7 +434,7 @@ opencode 自己只按字面路径判断写到哪里，所以执行档注入的�
 }
 ```
 
-- 只能写 `modules`（任意场景），以及 `dispatch` 的 `discuss_max_rounds`、`timeout_min`、`stall_min`、`busy_ask_min`。`agents`、`auto`、`confirm`、`watch`、`intro`、`runs_dir` 作用于整台机器或整个会话（`confirm` 还关系到确认能不能跳过），写在项目配置里会提示并忽略（`summary.warnings` 里有一条 `project_ignored_keys`）。协作方只能引用用户配置 `agents` 里定义过的代号。
+- 只能写 `modules`（任意场景），以及 `dispatch` 的 `discuss_max_rounds`、`timeout_min`、`stall_min`、`busy_ask_min`。`agents`、`confirm`、`watch`、`intro`、`runs_dir` 作用于整台机器或整个会话（`confirm` 还关系到确认能不能跳过），写在项目配置里会提示并忽略（`summary.warnings` 里有一条 `project_ignored_keys`）。协作方只能引用用户配置 `agents` 里定义过的代号。
 - 合并方式和用户配置覆盖默认值一样：写了的格子整格替换（要在用户配置的候选上加几个，就把原来那几个也写上），没写的格子沿用用户配置；`seats`、`gap` 按等级覆盖。可以加候选、改必选、调高席位、打开补漏、换推理强度、延长时长。
 - 有场景时按层叠：先算用户配置里这个场景的结果（用户的 `default` 加用户的场景块），再用项目配置里这个场景的结果（项目的 `default` 加项目的场景块）覆盖。所以项目的 `default` 也会盖过用户配置的场景块。
 - 合并后整体校验，写错时报错会指出是项目配置文件；席位数、补漏的报错里，值来自项目配置时也会写明。项目配置还是平铺写法时，按 `default` 读，并提示改成新写法（`summary.warnings` 里有一条 `project_modules_flat`）。
@@ -458,7 +458,7 @@ opencode 自己只按字面路径判断写到哪里，所以执行档注入的�
 - 每个协作方的并发上限按它自己正在运行的任务算，不分任务组、不分会话；达到上限时派发命令默认按先来后到排队：在记录目录的 `.state/queue/<协作方>/` 下领一张票据，每秒检查一次，排到最前面并且有空名额时启动；stderr 写出排在第几位和最多还等几分钟。`--queue-timeout <分钟>` 改最长等待时间（默认 60，最多 1440），写 0 时不排队、名额满了立即拒绝，报错里列出占着名额的任务。排队的进程被结束时票据随之删掉；被强制结束留下的票据，由下一个检查者按进程是否还在、票据是否过期回收。`status` 列出排队中的票据。派发计划本身不占名额。
 - 同组任务的写入范围不能重叠，这条只查会写文件的任务（执行），讨论和审查不查。
 - 沙箱不是 `read-only` / `workspace-write` 时（比如 `danger-full-access`），Codex 能写任何目录，`--cwd` 只决定它从哪里开始工作，**不限制写入范围**。这时范围只能靠任务说明约束，再靠事后审查 diff 把关。
-- `config` 输出的 JSON 很长（几十 KB，大头是 `summary` 和 `effective`），派活前只需要 skill 列的那几项：`effective.dispatch` 里的 `auto`、`confirm`、`watch`，`scenes` 是场景定义和对不上的地方，`agents_status` 是各协作方的能力和 API key 是否已设置，`model_notes` 是模型特长文档的位置和还没写的模型，`summary.warnings` 是没有价格或档位的在用模型、明文 key 等提醒。要看排好的总配置时用 `config --format md`（几 KB），`summary` 的内容都在里面，开头一段写明 `auto` 和 `confirm` 的当前设置。
+- `config` 输出的 JSON 很长（几十 KB，大头是 `summary` 和 `effective`），派活前只需要 skill 列的那几项：`effective.dispatch` 里的 `confirm`、`watch`，`scenes` 是场景定义和对不上的地方，`agents_status` 是各协作方的能力和 API key 是否已设置，`model_notes` 是模型特长文档的位置和还没写的模型，`summary.warnings` 是没有价格或档位的在用模型、明文 key 等提醒。要看排好的总配置时用 `config --format md`（几 KB），`summary` 的内容都在里面，开头一段写明 `confirm` 的当前设置。
 - 用户改了配置，改完运行 `config` 确认：
   - `resolved_modules` 列出 `default` 里每一格最终有哪些候选，每个候选的模型、推理强度和是否必选；
   - `resolved_scenes` 按场景列出和 `default` 不同的格子、`seats` 和 `gap`（没有场景时为空对象）；
