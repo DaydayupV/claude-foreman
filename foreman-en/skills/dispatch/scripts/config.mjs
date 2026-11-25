@@ -85,13 +85,12 @@ export function isConfirmObject(raw, complete = false) {
   });
 }
 
-export function resolveConfirm(raw, auto) {
+export function resolveConfirm(raw) {
   const preset = CONFIRM_TOGGLES.includes(raw) ? raw : undefined;
   if (raw !== undefined && preset === undefined && !isConfirmObject(raw)) return raw;
   const confirm = structuredClone(CONFIRM_DEFAULT);
-  // 简写覆盖全部确认项，dispatch.auto 只决定没写的 start。
+  // 简写覆盖全部确认项，对象没写的项用默认值。
   for (const [module, points] of Object.entries(CONFIRM_POINTS)) {
-    if (auto === false) confirm[module].start = 'ask';
     for (const point of points) confirm[module][point] = preset ?? raw?.[module]?.[point] ?? confirm[module][point];
   }
   confirm.roles = preset ?? raw?.roles ?? confirm.roles;
@@ -161,7 +160,7 @@ function normalizeModules(cfg) {
   return { ...cfg, modules };
 }
 const DEFAULT_CONFIG = {
-  dispatch: { auto: true, confirm: structuredClone(CONFIRM_DEFAULT), watch: { terminal: true, web: false }, intro: true, discuss_max_rounds: 2, timeout_min: 480, stall_min: 40, busy_ask_min: 2, runs_dir: null },
+  dispatch: { confirm: structuredClone(CONFIRM_DEFAULT), watch: { terminal: true, web: false }, intro: true, discuss_max_rounds: 2, timeout_min: 480, stall_min: 40, busy_ask_min: 2, runs_dir: null },
   agents: {},
   modules: { ...Object.fromEntries(MODES.map((mode) => [mode, Object.fromEntries(LEVELS.map((lv) => [lv, CLAUDE_CODE]))])), image: { generate: null, draw: null } },
 };
@@ -238,8 +237,8 @@ function mergeConfig(base, extra) {
     if (!extra || !(k in extra)) continue;
     const v = extra[k];
     out[k] = isObject(v) ? { ...base[k], ...v } : v;
-    if (k === 'dispatch' && isObject(v) && (Object.hasOwn(v, 'confirm') || Object.hasOwn(v, 'auto'))) {
-      out.dispatch.confirm = resolveConfirm(v.confirm, out.dispatch.auto);
+    if (k === 'dispatch' && isObject(v) && Object.hasOwn(v, 'confirm')) {
+      out.dispatch.confirm = resolveConfirm(v.confirm);
     }
     if (k === 'modules' && isObject(v)) {
       for (const { module, cell, value } of eachCell(base.modules)) {
@@ -282,6 +281,11 @@ function mergeScenes(cfg, extra, adapters, fail = die) {
     if (!ok) fail(M.configInvalid(key, reason));
   }, `modules.${scene}`);
   const merged = mergeConfig(cfg, { ...extra, modules: blocks.default }), scene_modules = {}, scene_diff = {};
+  // 只从生效配置去掉旧开关，setup 会清理用户文件里的原值。
+  if (isObject(merged.dispatch) && Object.hasOwn(merged.dispatch, 'auto')) {
+    const { auto: _, ...dispatch } = merged.dispatch;
+    merged.dispatch = dispatch;
+  }
   for (const scene of new Set([...Object.keys(previous), ...Object.keys(blocks)])) {
     // 本层先合成视图再覆盖上一层，项目 default 才能盖过用户场景块。
     // 场景名可能和对象原型上的属性同名（比如 constructor），一律只取自身属性
@@ -359,9 +363,9 @@ function migrateConfig(config, file, base, project) {
   const codexName = project ? resolveAgentAlias('codex', base) : 'codex';
   const legacy = { dispatch: {}, agents: { [codexName]: project ? {} : { type: 'codex' } } };
   for (const key of oldKeys) {
-    if (!Object.hasOwn(config, key)) continue;
+    if (key === 'auto_dispatch' || !Object.hasOwn(config, key)) continue;
     if (['model', 'max_parallel', 'sandbox', 'approval', 'codex_bin'].includes(key)) legacy.agents[codexName][key === 'codex_bin' ? 'bin' : key] = config[key];
-    else legacy.dispatch[key === 'auto_dispatch' ? 'auto' : key] = config[key];
+    else legacy.dispatch[key] = config[key];
   }
   let result = old ? mergeConfig(legacy, current) : current;
   for (const key of oldKeys) delete result[key];
@@ -540,7 +544,6 @@ function validateConfig(cfg, adapters, fail = die, prefix = 'modules', own = nul
   const check = (ok, key, reason) => { if (!ok) fail(M.configInvalid(key, reason)); };
   const text = (v) => typeof v === 'string' && !!v.trim();
   for (const key of ['dispatch', 'agents', 'modules']) check(isObject(cfg[key]), key, why.object);
-  check(typeof cfg.dispatch.auto === 'boolean', 'dispatch.auto', why.boolean);
   if (!isConfirmObject(cfg.dispatch.confirm, true)) fail(M.confirmShape);
   if (!isObject(cfg.dispatch.watch) || Object.keys(cfg.dispatch.watch).some((key) => !['terminal', 'web', 'web_open'].includes(key))
     || !['terminal', 'web'].every((key) => typeof cfg.dispatch.watch[key] === 'boolean')
@@ -729,7 +732,7 @@ const API_STARTERS = [
 ];
 function buildStarterConfig(environment) {
   const cfg = structuredClone(DEFAULT_CONFIG);
-  // 不写 confirm：没写的项按内置默认值补，dispatch.auto 照样管没写的 start，同一台电脑上的 1.2.x 也读得懂。
+  // 不写 confirm：没写的项按内置默认值补，同一台电脑上的 1.2.x 也读得懂。
   delete cfg.dispatch.confirm;
   if (environment.codex.found && environment.codex.logged_in) {
     for (const model of ['gpt-6.1-sol', 'gpt-6-astra']) cfg.agents[model] = { type: 'codex cli', model };

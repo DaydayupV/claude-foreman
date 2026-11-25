@@ -41,9 +41,12 @@ function helpText([cmd, ...rest]) {
 }
 const HELP = helpText(process.argv.slice(2));
 if (HELP) { process.stdout.write(`${HELP}\n`); process.exit(0); }
-if (process.argv[2] === 'layout') {
-  try { cmdLayout(parseArgs(process.argv.slice(2)).opts); }
-  catch (e) { die(e.message); }
+if (['layout', 'confirm'].includes(process.argv[2])) {
+  try {
+    const { cmd, opts } = parseArgs(process.argv.slice(2));
+    if (cmd === 'layout') cmdLayout(opts);
+    else await cmdConfirm(opts);
+  } catch (e) { die(e.message); }
   process.exit(0);
 }
 
@@ -101,6 +104,7 @@ function parseArgs(argv) {
     if (key === 'add-dir' || key === 'track' || key === 'scope' || key === 'file' || key === 'seat' && cmd === 'plan') opts[key].push(val);
     else if (cmd === 'tiers' && key === 'model') (opts.model ??= []).push(val);
     else if (cmd === 'judge' && JUDGE_LISTS.includes(key)) (opts[key] ??= []).push(val); // 没写的选项保持没写
+    else if (cmd === 'confirm' && key === 'set') (opts.set ??= []).push(val);
     else if (cmd === 'stats' && key === 'by') (opts.by ??= []).push(val);
     else opts[key] = val;
   }
@@ -174,7 +178,7 @@ async function cmdImage(o) {
   const brief = readBrief(o);
   const startCheck = plan.route_decision?.mode === 'auto' ? () => {
     const dispatch = readRawConfig(USER_CONFIG)?.dispatch;
-    const confirm = resolveConfirm(dispatch?.confirm, dispatch?.auto);
+    const confirm = resolveConfirm(dispatch?.confirm);
     return isConfirmObject(confirm, true) && confirm.image === 'auto' ? null : M.imageRouteAutoOff(plan.plan_id);
   } : undefined;
   return adapters[profile.agent.type].execute({ cfg, ...profile, mode: 'run', kind: 'exec', step: profile.cell, route: plan.route, cwd, brief, addDirs, title: o.title, opts: o, startCheck });
@@ -269,6 +273,36 @@ async function cmdReview(o) {
   return adapters[profile.agent.type].execute({ cfg, ...profile, mode: 'review', kind: 'review', cwd, brief, git, reviewTarget: target, reviewScope, title: o.title, opts: o });
 }
 
+function rewriteConfigInPlace(file, text, value, backupKind) {
+  let backup = null;
+  if (backupKind) {
+    // 本地时间，和任务 id、setup 的备份一样
+    const d = new Date(), p = (n) => String(n).padStart(2, '0');
+    const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+    backup = `${file}.${backupKind}-${stamp}.bak`;
+    if (fs.existsSync(backup)) backup += `-${Date.now()}-${process.pid}`;
+    fs.copyFileSync(file, backup, fs.constants.COPYFILE_EXCL);
+  }
+  // 在原文件上直接写，保留单独设置的访问控制（Windows ACL）、属主和权限。
+  const save = (content) => {
+    const buf = Buffer.from(content, 'utf8'), fd = fs.openSync(file, 'r+');
+    try { fs.writeSync(fd, buf, 0, buf.length, 0); fs.ftruncateSync(fd, buf.length); fs.fsyncSync(fd); }
+    finally { fs.closeSync(fd); }
+  };
+  try {
+    save(formatConfigText(value));
+    let matches = false;
+    try { matches = isDeepStrictEqual(JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')), value); } catch {}
+    if (!matches) throw new Error(M.layoutMismatch(file));
+  } catch (e) {
+    let restored = false;
+    try { save(text); restored = fs.readFileSync(file, 'utf8') === text; } catch { /* 下面按没恢复处理 */ }
+    if (!restored) throw new Error(M.layoutRestoreFailed(file, backup));
+    throw e.message === M.layoutMismatch(file) ? e : new Error(M.layoutWriteFailed(file, e.message));
+  }
+  return backup;
+}
+
 function cmdLayout(o) {
   const user = process.env.FOREMAN_CONFIG || process.env.CODEX_BRIDGE_CONFIG || path.join(os.homedir(), '.claude', 'foreman', 'config.json');
   const files = [{ file: user, kind: 'user' }];
@@ -295,38 +329,70 @@ function cmdLayout(o) {
       for (const item of items) {
         if (item.one_line) continue;
         const { file, text, value } = item;
-        if (!o['no-backup']) {
-          // 本地时间，和任务 id、setup 的备份一样
-          const d = new Date(), p = (n) => String(n).padStart(2, '0');
-          const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
-          item.backup = `${file}.layout-${stamp}.bak`;
-          if (fs.existsSync(item.backup)) item.backup += `-${Date.now()}-${process.pid}`;
-          fs.copyFileSync(file, item.backup, fs.constants.COPYFILE_EXCL);
-        }
-        // 在原文件上直接写，不换成新文件：单独设过的访问控制（Windows ACL）、属主和权限都保留，新文件只会继承目录的权限。
-        // 写坏的风险由前面的备份、下面的读回比对和写回原文兜住
-        const save = (content) => {
-          const buf = Buffer.from(content, 'utf8'), fd = fs.openSync(file, 'r+');
-          try { fs.writeSync(fd, buf, 0, buf.length, 0); fs.ftruncateSync(fd, buf.length); fs.fsyncSync(fd); }
-          finally { fs.closeSync(fd); }
-        };
-        try {
-          save(formatConfigText(value));
-          let matches = false;
-          try { matches = isDeepStrictEqual(JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')), value); } catch {}
-          if (!matches) throw new Error(M.layoutMismatch(file));
-        } catch (e) {
-          // 写到一半出错或读回不一致：写回原文并核对；写回也失败时说出备份在哪里
-          let restored = false;
-          try { save(text); restored = fs.readFileSync(file, 'utf8') === text; } catch { /* 下面按没恢复处理 */ }
-          if (!restored) throw new Error(M.layoutRestoreFailed(file, item.backup));
-          throw e.message === M.layoutMismatch(file) ? e : new Error(M.layoutWriteFailed(file, e.message));
-        }
+        item.backup = rewriteConfigInPlace(file, text, value, o['no-backup'] ? null : 'layout');
         item.changed = true;
       }
     }
   } finally { held?.release(); }
   process.stdout.write(JSON.stringify({ files: items.map(({ file, kind, one_line, changed, backup }) => ({ file, kind, one_line, changed, backup })) }, null, 2) + '\n');
+}
+
+async function cmdConfirm(o) {
+  // 显式指定当前用户配置，避免加载 config.mjs 时顺带迁移旧文件。
+  process.env.FOREMAN_CONFIG ||= process.env.CODEX_BRIDGE_CONFIG || path.join(os.homedir(), '.claude', 'foreman', 'config.json');
+  const { USER_CONFIG: file, CONFIRM_DEFAULT, isConfirmObject, resolveConfirm } = await import('./config.mjs');
+  const read = () => {
+    if (!fs.existsSync(file)) throw new Error(M.confirmNoConfig(file));
+    const text = fs.readFileSync(file, 'utf8');
+    let raw;
+    try { raw = JSON.parse(text.replace(/^\uFEFF/, '')); }
+    catch (e) { throw new Error(M.configBadJson(file, e.message)); }
+    const dispatch = raw.dispatch ?? {};
+    const { confirm: before, auto: autoBefore } = dispatch;
+    let confirm = resolveConfirm(before);
+    if (!isConfirmObject(confirm, true)) throw new Error(M.confirmShape);
+    if (o.preset === 'default') confirm = structuredClone(CONFIRM_DEFAULT);
+    else if (o.preset === 'auto' || o.preset === 'ask') confirm = resolveConfirm(o.preset);
+    else if (o.preset !== undefined) throw new Error(M.confirmBadPreset(o.preset));
+    for (const arg of o.set ?? []) {
+      const [name, mode, extra] = arg.split('=');
+      const [module, point, trailing] = name.split('.');
+      const update = point === undefined ? { [module]: mode } : { [module]: { [point]: mode } };
+      if (extra !== undefined || trailing !== undefined || !isConfirmObject(update)) throw new Error(M.confirmBadSet(arg));
+      if (point === undefined) confirm[module] = mode;
+      else confirm[module][point] = mode;
+    }
+    const removedAuto = Object.hasOwn(dispatch, 'auto');
+    const changed = removedAuto || !isDeepStrictEqual(before, confirm);
+    if (o.write && changed && !isOneLine(text)) throw new Error(M.confirmNotOneLine(file));
+    const result = {
+      file, confirm, before: before ?? null, auto_before: autoBefore ?? null,
+      changed, written: false, removed_auto: removedAuto, backup: null,
+    };
+    return { text, raw, dispatch, result };
+  };
+  let current = read();
+  if (o.write && current.result.changed) {
+    const lock = `${file}.structure.lock`;
+    const held = acquireLockSync(`${lock}.gen`, { waitMs: 10000, legacy: { base: lock, format: 'pid' }, busy: ({ file, pid }) => { throw new Error(M.configLockTimeout(file, pid)); } });
+    try {
+      current = read();
+      const { text, raw, dispatch, result } = current;
+      if (result.changed) {
+        const confirmKey = Object.hasOwn(dispatch, 'confirm') ? 'confirm' : 'auto';
+        const entries = [];
+        if (!Object.hasOwn(dispatch, confirmKey)) entries.push(['confirm', result.confirm]);
+        for (const [key, value] of Object.entries(dispatch)) {
+          if (key === confirmKey) entries.push(['confirm', result.confirm]);
+          else if (key !== 'auto') entries.push([key, value]);
+        }
+        raw.dispatch = Object.fromEntries(entries);
+        result.backup = rewriteConfigInPlace(file, text, raw, o['no-backup'] ? null : 'setup');
+        result.written = true;
+      }
+    } finally { held.release(); }
+  }
+  process.stdout.write(JSON.stringify(current.result, null, 2) + '\n');
 }
 
 function cmdConfig(o) {

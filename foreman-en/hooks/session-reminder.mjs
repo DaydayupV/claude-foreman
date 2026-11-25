@@ -30,7 +30,7 @@ const CONFIRM_POINTS = { discuss: ['start', 'adopt'], run: ['start'], review: ['
 const CONFIRM_TOGGLES = ['auto', 'ask'];
 const CONFIRM_MODES = [...CONFIRM_TOGGLES, 'simple', 'normal', 'complex'];
 
-function resolveConfirm(raw, auto) {
+function resolveConfirm(raw) {
   const preset = CONFIRM_TOGGLES.includes(raw) ? raw : undefined;
   const valid = isObject(raw) && Object.entries(raw).every(([key, value]) => {
     if (key === 'roles' || key === 'image') return CONFIRM_TOGGLES.includes(value);
@@ -38,9 +38,8 @@ function resolveConfirm(raw, auto) {
       && Object.entries(value).every(([point, mode]) => CONFIRM_POINTS[key].includes(point) && CONFIRM_MODES.includes(mode));
   });
   const confirm = valid ? raw : {};
-  const start = auto === false ? 'ask' : 'auto';
   return {
-    starts: Object.keys(CONFIRM_POINTS).map((module) => [module, preset ?? confirm[module]?.start ?? start]),
+    starts: Object.keys(CONFIRM_POINTS).map((module) => [module, preset ?? confirm[module]?.start ?? 'auto']),
     image: preset ?? confirm.image ?? 'ask',
   };
 }
@@ -55,7 +54,7 @@ const REMINDERS = {
     startSeparator: '、',
     intro: (startReminder, imageAuto) => `foreman 插件已启用。下面三个时刻，先加载 \`foreman:dispatch\` skill（已经加载、内容还在上下文里时不用重新加载），按其中的定级判断这一阶段是 0 级（你自己处理、不调用脚本）还是 1–3 级（按配置交给谁），1–3 级时再读它点名的文件：
 1. 给出方案建议、研究方向、设计选型或计划之前，包括用户只是来要建议的时候。
-2. 动手做执行类编码工作之前（实现功能、批量修改、写脚本、重构、修 bug、性能优化等，包括用户同意你开始改代码的那一刻），以及要生成或编辑图片、要画角色、场景、插画风图标这类图形内容时（哪怕最后交付的是 SVG、HTML、canvas 或动画）。${imageAuto ? '图形内容走图像模块：每个新的图形交付物开工前，按用户配置的 dispatch.confirm.image=auto 由你选路线，在回复正文写明路线和理由后直接开工（仍要停下来问的情况见 image.md），不用 run 出图。' : '图形内容走图像模块：每个新的图形交付物开工前先弹窗让用户选路线（dispatch.auto 开着也要弹），不用 run 出图。'}
+2. 动手做执行类编码工作之前（实现功能、批量修改、写脚本、重构、修 bug、性能优化等，包括用户同意你开始改代码的那一刻），以及要生成或编辑图片、要画角色、场景、插画风图标这类图形内容时（哪怕最后交付的是 SVG、HTML、canvas 或动画）。${imageAuto ? '图形内容走图像模块：每个新的图形交付物开工前，按用户配置的 dispatch.confirm.image=auto 由你选路线，在回复正文写明路线和理由后直接开工（仍要停下来问的情况见 image.md），不用 run 出图。' : '图形内容走图像模块：每个新的图形交付物开工前先弹窗让用户选路线（开始前节点设成不问也要弹），不用 run 出图。'}
 3. 交付改动之前，不论改动是协作方做的还是你自己做的。
 用户点名要派活、讨论或审查时直接发起，不做 0 级判断。不要为了省事把做法明确的小功能、小脚本算成 0 级。
 ${startReminder}
@@ -79,7 +78,7 @@ ${startReminder}
     startSeparator: ', ',
     intro: (startReminder, imageAuto) => `The foreman-en plugin is enabled. At these three moments, load the \`foreman-en:dispatch\` skill first (no need to load it again while its content is still in context), use its levels to decide whether this stage is level 0 (you handle it yourself without calling the script) or levels 1–3 (it goes to whoever the config says), and at levels 1–3 read the files it names:
 1. Before giving design suggestions, research directions, technology choices or plans, including when the user only asks for advice.
-2. Before starting hands-on coding work (implementing features, bulk changes, scripts, refactoring, bug fixes, performance work, and so on, including the moment the user agrees you can start changing code), and when an image needs to be generated or edited, or illustrated content such as characters, scenes or illustrated icons has to be drawn (even when the deliverable is SVG, HTML, canvas or an animation). ${imageAuto ? 'Graphics go through the image module: before work starts on each new graphic deliverable, pick the route yourself (the user config sets dispatch.confirm.image to auto), state the route and why in your reply and go ahead (image.md lists when to still stop and ask), and never generate images through run.' : 'Graphics go through the image module: before work starts on each new graphic deliverable, have the user choose the route in a pop-up (even with dispatch.auto on), and never generate images through run.'}
+2. Before starting hands-on coding work (implementing features, bulk changes, scripts, refactoring, bug fixes, performance work, and so on, including the moment the user agrees you can start changing code), and when an image needs to be generated or edited, or illustrated content such as characters, scenes or illustrated icons has to be drawn (even when the deliverable is SVG, HTML, canvas or an animation). ${imageAuto ? 'Graphics go through the image module: before work starts on each new graphic deliverable, pick the route yourself (the user config sets dispatch.confirm.image to auto), state the route and why in your reply and go ahead (image.md lists when to still stop and ask), and never generate images through run.' : 'Graphics go through the image module: before work starts on each new graphic deliverable, have the user choose the route in a pop-up (even when the start points are set not to ask), and never generate images through run.'}
 3. Before delivering changes, whether an agent or you made them.
 When the user names a handoff, discussion or review, start it without a level 0 check. Don't count a small feature or script with a settled approach as level 0 just to save effort.
 ${startReminder}
@@ -144,7 +143,7 @@ process.stdin.on('end', () => {
   const t = REMINDERS[language] || REMINDERS.zh;
   const config = readJson(READ_CONFIG);
   // 只认用户配置，写法不合法时按缺省处理。
-  const { starts, image } = resolveConfirm(config?.dispatch?.confirm, config?.dispatch?.auto ?? config?.auto_dispatch);
+  const { starts, image } = resolveConfirm(config?.dispatch?.confirm);
   const needsConfirm = starts.filter(([, mode]) => mode !== 'auto');
   const startReminder = !needsConfirm.length ? t.startAllAuto
     : starts.every(([, mode]) => mode === 'ask') ? t.startAllAsk
