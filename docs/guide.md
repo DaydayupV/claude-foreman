@@ -259,11 +259,12 @@ Every time it does, it tells you in a sentence who it handed the work to and why
 
 ### Role-mode discussions
 
-When a topic has goals pulling against each other (security and convenience, cost and user experience, compatibility and a rewrite), a level 2 or 3 discussion can use role mode. Each model gets a role card and examines the same topic from one angle, such as architect, correctness, fact checker, security, maintenance and compatibility, user experience or edge cases, often alongside an overall reviewer with no role.
+When a topic has goals pulling against each other (security and convenience, cost and user experience, compatibility and a rewrite), a level 2 or 3 discussion can use role mode. Each model gets a role card and examines the same topic from one angle.
 
+- The roles are worked out from the topic itself: Claude Code lists the decisions, risks and affected people in this discussion and gives each a role, such as "upgrade path for existing users" or "calculating the monthly cap". Common angles like architect, security or edge cases are only used when they really fit, and when the topic yields fewer angles than seats, the extra seats take no role and answer independently instead of being filled with generic roles.
 - Roles are assigned by ability: first whether the model's tools can do the job (only Codex can run commands, so only Codex can be the fact checker), then its strengths and tier. Hard roles go to strong models first, and weaker ones can join as breadth seats.
 - The angles a topic needs most each get their own seat.
-- By default Claude Code shows the "model → role" assignment in its reply and starts; set `dispatch.confirm.roles` to `"ask"` to approve it in a pop-up first.
+- By default Claude Code shows the "model → role" assignment in its reply, with the point of the topic each role covers, and starts; set `dispatch.confirm.roles` to `"ask"` to approve it in a pop-up first.
 - A role only shapes what a model looks at most closely. Conclusions still go by evidence, and several roles agreeing doesn't count as extra evidence.
 
 Custom roles go in your [preference files](#preference-files); the full role table is in [references/roles.md](../foreman-en/skills/dispatch/references/roles.md).
