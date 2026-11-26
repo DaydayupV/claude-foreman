@@ -55,7 +55,7 @@ flowchart LR
 
 **You stay in control**
 
-- Who takes each level of work, how many models join in and who must take part all live in your config, and `/foreman-en:setup` walks you through it.
+- Who takes each level of work, how many models join in and who must take part all live in your config, and `/foreman:setup` walks you through it.
 - Pause points decide when Claude Code stops to check with you. By default it only asks before acting on the results of a level 3 discussion, or of a review at level 2 or above.
 - What you've learned about each model (what it's good at, where it tends to slip) goes in the [model notes](#model-notes), and Claude Code draws on them when it picks an agent, writes the brief and checks the work.
 
@@ -65,9 +65,9 @@ flowchart LR
 
 foreman is developed and tested mainly in the Code tab of the Claude desktop app, where the live view opens in the terminal panel by itself after each handoff.
 
-1. Download the package from the [latest release](https://github.com/DaydayupV/claude-foreman/releases/latest): `foreman-en.plugin` for English, or `foreman.plugin` for Chinese. Install just one (see [English and Chinese versions](#english-and-chinese-versions)). The `.zip` and `.plugin` files of the same plugin are identical.
+1. Download `foreman.plugin` from the [latest release](https://github.com/DaydayupV/claude-foreman/releases/latest). It has both English and Chinese; you choose the language during setup (see [Language](#language)). The `.zip` and `.plugin` files are identical.
 2. Upload the file as a plugin in the Claude desktop app. It's listed under "My Uploads".
-3. Open the Code tab and run `/foreman-en:setup` (see [Running setup](#running-setup)).
+3. Open the Code tab and run `/foreman:setup` (see [Running setup](#running-setup)).
 
 ### From the marketplace
 
@@ -75,10 +75,10 @@ In the Claude Code CLI, or in the desktop app if you'd rather not upload a file:
 
 ```
 /plugin marketplace add DaydayupV/claude-foreman
-/plugin install foreman-en@claude-foreman
+/plugin install foreman@claude-foreman
 ```
 
-For the Chinese plugin, install `foreman@claude-foreman`. The CLI does the same handoffs, reviews and discussions; the only difference is that you open the live view yourself, in another terminal, with the command Claude Code gives you.
+The CLI does the same handoffs, reviews and discussions; the only difference is that you open the live view yourself, in another terminal, with the command Claude Code gives you.
 
 To upgrade later, see [Upgrading](#upgrading).
 
@@ -96,22 +96,23 @@ To upgrade later, see [Upgrading](#upgrading).
 
 ### Running setup
 
-Run `/foreman-en:setup` after installing. It checks this machine and walks you through the config:
+Run `/foreman:setup` after installing. It checks this machine and walks you through the config:
 
+- **Language**: on the first run it asks whether foreman should use English, Chinese (简体中文) or follow the system.
 - **What it found**: the tools you have, every model they can reach, and the reasoning efforts each model supports.
 - **Your current setup**: who takes each level of each kind of work, how many models join, who's required, and anything to watch out for.
 - **Suggested changes**, each explained in a sentence or two. On a first run or right after an update, it starts with what's new and whether any of it needs you. You accept the suggestions or adjust them one by one in a pop-up.
 
 It then writes the config, creates or fills in your [model notes](#model-notes), and lists the five files you can edit yourself, with their full paths on your computer (see [Configuration](#configuration)). Run it again whenever you install a new tool or want to change models.
 
-### English and Chinese versions
+### Language
 
-There are two plugins that differ only in language:
+foreman is one plugin in two languages, English and Chinese (简体中文). The commands are the same in both (`/foreman:setup`, `/foreman:run` and so on); the language decides what foreman's instructions, messages, session reminders and web board are written in. The labels in the terminal live view and `status` are English in both.
 
-- `foreman-en`: English, with commands like `/foreman-en:setup`
-- `foreman`: Chinese, with commands like `/foreman:setup`
-
-Install just one. Both read the same config, preference files, model notes and run records, so you can switch without setting anything up again.
+- The first `/foreman:setup` asks which language to use. Change it any time with `/foreman:setup English`, `/foreman:setup 中文` or `/foreman:setup follow the system`.
+- The choice is `language` at the top of your user config: `"en"`, `"zh-CN"` or `"auto"` (follow the system). It applies to every project; a project config can't change it.
+- Until you choose, foreman goes by what it can tell: after an upgrade from 1.x, the language your model notes were created in; otherwise your system's language (on Windows, the regional format); English if neither tells. A short notice at the start of each session says so until you choose.
+- The `FOREMAN_LANG` environment variable overrides the setting, which is handy for testing.
 
 ## How it works
 
@@ -214,13 +215,13 @@ You never have to use these, but they're there when you want to ask for somethin
 
 | Command | What it does |
 |---|---|
-| `/foreman-en:run <task>` | Hands a task to the configured agent, then Claude Code checks the diff, runs it and sends it back for rework if needed |
-| `/foreman-en:review` | Has an agent review uncommitted changes, a branch or a commit, existing files, research conclusions with their evidence, or screenshots and playback files. Claude Code checks each finding and drops false positives |
-| `/foreman-en:discuss <topic>` | Several models each propose an approach and critique each other's; Claude Code rules on each point and writes a decision record |
-| `/foreman-en:watch` | Opens the live view, plus the web board link when the board is on |
-| `/foreman-en:status` | Lists recent runs, or shows one in detail, with token use and Codex quota |
-| `/foreman-en:setup` | Checks this machine and walks you through the config |
-| `/foreman-en:config` | Shows or changes the config |
+| `/foreman:run <task>` | Hands a task to the configured agent, then Claude Code checks the diff, runs it and sends it back for rework if needed |
+| `/foreman:review` | Has an agent review uncommitted changes, a branch or a commit, existing files, research conclusions with their evidence, or screenshots and playback files. Claude Code checks each finding and drops false positives |
+| `/foreman:discuss <topic>` | Several models each propose an approach and critique each other's; Claude Code rules on each point and writes a decision record |
+| `/foreman:watch` | Opens the live view, plus the web board link when the board is on |
+| `/foreman:status` | Lists recent runs, or shows one in detail, with token use and Codex quota |
+| `/foreman:setup` | Checks this machine and walks you through the config |
+| `/foreman:config` | Shows or changes the config |
 
 You can also just ask Claude Code to "check the environment" (whether each agent works and supports the configured efforts, and whether Codex's sandbox starts), to "list the available models", or to "show the model tiers" (each model's tier, overall score, strengths and weaknesses on the LiveBench leaderboard).
 
@@ -251,11 +252,11 @@ Every time it does, it tells you in a sentence who it handed the work to and why
 
 - `start` is the point before a discussion, a handoff or a review begins; `adopt` is the point after a discussion or review, before Claude Code acts on the results. Each takes `"auto"` (don't ask), `"ask"` (always ask), or a level (`"simple"`, `"normal"` or `"complex"`: ask at that level and above).
 - `roles` is the role assignment of a role-mode discussion, and `image` is the image route and final image. Each takes `"ask"` or `"auto"`.
-- `"confirm": "ask"` asks at every step, and `"confirm": "auto"` never stops; `/foreman-en:setup` offers these as presets.
+- `"confirm": "ask"` asks at every step, and `"confirm": "auto"` never stops; `/foreman:setup` offers these as presets.
 - Things you ask for by name aren't asked about again before they start, and level 0 work never is.
 - When nobody can answer (in an unattended run, for example), the start and adopt points go ahead without asking, and the report says so.
 - Only the user config counts here, so a repository you clone can't use its project config to skip your confirmations.
-- After each `/foreman-en:setup` run, all seven items are written out in your config at their current effective values, so you can edit them directly. The old `dispatch.auto` is no longer used, and setup removes it; whether Claude Code asks before starting depends only on the three `start` points, so set them to `ask` to have it ask first.
+- After each `/foreman:setup` run, all seven items are written out in your config at their current effective values, so you can edit them directly. The old `dispatch.auto` is no longer used, and setup removes it; whether Claude Code asks before starting depends only on the three `start` points, so set them to `ask` to have it ask first.
 
 ### Role-mode discussions
 
@@ -267,7 +268,7 @@ When a topic has goals pulling against each other (security and convenience, cos
 - By default Claude Code shows the "model → role" assignment in its reply, with the point of the topic each role covers, and starts; set `dispatch.confirm.roles` to `"ask"` to approve it in a pop-up first.
 - A role only shapes what a model looks at most closely. Conclusions still go by evidence, and several roles agreeing doesn't count as extra evidence.
 
-Custom roles go in your [preference files](#preference-files); the full role table is in [references/roles.md](../foreman-en/skills/dispatch/references/roles.md).
+Custom roles go in your [preference files](#preference-files); the full role table is in [references/roles.md](../foreman/locales/en/references/roles.md).
 
 ### Images
 
@@ -278,13 +279,13 @@ Codex draws the images, and Claude Code turns them into assets you can use strai
 - **Checked before delivery.** Claude Code looks at the contact sheet, takes screenshots, and plays animations through once to check for flicker.
 - **Not supported**: pixel art, exact pixel sizes, images above about 1.57 megapixels, and big turns or changes of viewpoint.
 
-With `dispatch.confirm.image` set to `"auto"`, Claude Code picks the route from your request (or the recommended one), explains it in its reply and starts. The workflow is in [references/image.md](../foreman-en/skills/dispatch/references/image.md), and the `assets` commands in [references/assets-cli.md](../foreman-en/skills/dispatch/references/assets-cli.md).
+With `dispatch.confirm.image` set to `"auto"`, Claude Code picks the route from your request (or the recommended one), explains it in its reply and starts. The workflow is in [references/image.md](../foreman/locales/en/references/image.md), and the `assets` commands in [references/assets-cli.md](../foreman/locales/en/references/assets-cli.md).
 
 ## Watching the work
 
 ### The live view
 
-In the Claude desktop app, the live view opens in the terminal panel by itself after each handoff (unless the web board is on). In the CLI, Claude Code gives you the command to run in another terminal, and `/foreman-en:watch` opens it any time.
+In the Claude desktop app, the live view opens in the terminal panel by itself after each handoff (unless the web board is on). In the CLI, Claude Code gives you the command to run in another terminal, and `/foreman:watch` opens it any time.
 
 - **Each run** starts with two lines: the model, its effort and how it's reached (such as "gpt-6.1-sol max · Codex CLI") with the status and elapsed time, then the task (module, title, level). Below them is a timeline of what the model says, the commands it runs, the files it reads and changes, and the images it makes. A failed command is marked at the end of its line.
 - **Discussions, reviews and split work** share one window, one block per seat, with Claude Code's own seat first. Press a seat's number to open its full timeline, and Esc to go back.
@@ -293,20 +294,20 @@ In the Claude desktop app, the live view opens in the terminal panel by itself a
 - When a run ends, the view stays on screen with the duration, changes, token use and cost. Add `--verbose` for every detail, including raw reasoning and command output.
 - The first time it opens for a new conversation, a few seconds of intro play (the model's pixel avatar and a joke or two). Any key skips it, and `dispatch.intro: false` turns it off.
 
-The full layout is described in [references/watch.md](../foreman-en/skills/dispatch/references/watch.md).
+The full layout is described in [references/watch.md](../foreman/locales/en/references/watch.md).
 
 ### The web board
 
-The web board is a second way to watch, in your browser. It's off by default: turn it on with `dispatch.watch.web: true`, or let `/foreman-en:setup` decide from this computer's memory. While it's on, every handoff gives you a board link instead of opening the terminal view; set `dispatch.watch.web_open: true` to have it open in your default browser on a conversation's first handoff.
+The web board is a second way to watch, in your browser. It's off by default: turn it on with `dispatch.watch.web: true`, or let `/foreman:setup` decide from this computer's memory. While it's on, every handoff gives you a board link instead of opening the terminal view; set `dispatch.watch.web_open: true` to have it open in your default browser on a conversation's first handoff.
 
 - **The star map**: every Claude Code conversation on this computer from the last 24 hours is a galaxy, and conversations from the same project gather into a nebula, coloured by the models they used. Agents at work circle their galaxy; a conversation waiting for you gets an amber ring, and one with a failure a red dot. The table below lists each conversation with its runs, tokens and cost; click a row or a galaxy to fly in.
 - **One conversation's board**: cards for Claude Code and each seat, with animations for the plan, the cross-check and the verdict, a usage table, and each seat's terminal. It covers the conversation's whole history. Esc takes you back to the star map.
 - **Cost** is always priced at each model's official API price, so you can compare models. It can differ from what you're actually charged: Codex and Claude Code subscriptions aren't billed per token, and opencode and pi bill through their own accounts. A model with no known price shows `?`.
 - **The board server** is one local process shared by every conversation, reachable only on 127.0.0.1 with a random token in the address. It only reads your conversation and run records, and stops after 30 minutes with nobody watching and nothing running. When it starts again it keeps the same address, so earlier links still work.
 - **Treat board links like a password**: anyone on this computer with a link can open the board while it runs. To get a new address, stop the server with `node <the plugin's scripts folder>/cli.mjs board --stop` and delete `board.address.json` in the runs folder.
-- It needs a recent browser (Chrome or Edge 111, Firefox 113, Safari 16.2 or later) and about 200 MB of memory between the server and the tab; on a computer low on memory, `/foreman-en:setup` suggests keeping it off.
+- It needs a recent browser (Chrome or Edge 111, Firefox 113, Safari 16.2 or later) and about 200 MB of memory between the server and the tab; on a computer low on memory, `/foreman:setup` suggests keeping it off.
 
-Replaying a finished conversation for debugging is described under `board` in [references/cli.md](../foreman-en/skills/dispatch/references/cli.md).
+Replaying a finished conversation for debugging is described under `board` in [references/cli.md](../foreman/locales/en/references/cli.md).
 
 ## Agents
 
@@ -340,7 +341,7 @@ Any model with an OpenAI-compatible API (DeepSeek, Kimi, MiMo, GLM, Qwen, OpenRo
    - the config itself, with `"api_key": "sk-..."`. It's stored in plain text, so don't commit or share the file.
 3. **Add it to the cells** you want under `modules`.
 
-Or just ask: `/foreman-en:setup add DeepSeek`. You type the key in yourself; there's no need to paste it into the chat. API models can't browse your code, so Claude Code sends the relevant files with the brief (the patch, for a review) and checks what they say against the source.
+Or just ask: `/foreman:setup add DeepSeek`. You type the key in yourself; there's no need to paste it into the chat. API models can't browse your code, so Claude Code sends the relevant files with the brief (the patch, for a review) and checks what they say against the source.
 
 ### opencode
 
@@ -376,7 +377,7 @@ Install the CodeBuddy CLI with `npm install -g @tencent-ai/codebuddy-code` (the 
 
 Agy CLI (Google Antigravity CLI, command `agy`) can join discussions and reviews, and do hands-on work once you allow it. Verified on Windows 11 so far.
 
-1. **Install the guard.** agy can't load a plugin per call, so foreman controls its tools through a guard in agy's global hooks. When `/foreman-en:setup` adds agy, it asks for your consent first, then installs the guard under `~/.gemini/config/` (backing up your existing `hooks.json`). After a plugin update, the guard updates itself the next time agy is used; there's nothing to reinstall.
+1. **Install the guard.** agy can't load a plugin per call, so foreman controls its tools through a guard in agy's global hooks. When `/foreman:setup` adds agy, it asks for your consent first, then installs the guard under `~/.gemini/config/` (backing up your existing `hooks.json`). After a plugin update, the guard updates itself the next time agy is used; there's nothing to reinstall.
 2. **Add the models.** Run `agy models` to see what you can use. agy puts the effort at the end of the model ID (`gemini-3.8-flash-high`); in foreman you write the model and the effort separately, `{ "type": "agy cli", "model": "gemini-3.8-flash" }` with `"effort": "high"` in the cell.
 
 - **Your own agy use**: when foreman isn't running agy, the guard lets agy behave exactly as before (it adds about 0.1 s per tool call). While foreman runs agy in a folder, your own agy in that same folder has its tool calls paused, with a message saying why and until when.
@@ -400,11 +401,11 @@ Either way, foreman takes a snapshot first, and Claude Code reviews the diff fil
 - **agy** treats folders added with `--add-dir` as read-only, and won't take hands-on work when the project contains, or sits inside, the `.gemini` or `.claude` folder in your home folder, foreman's state folder or the run records.
 - **CodeBuddy** won't take `edit` work while your CodeBuddy user settings have `permissions.deny` or `permissions.ask` rules.
 
-The complete rules for each agent are in [references/config.md](../foreman-en/skills/dispatch/references/config.md).
+The complete rules for each agent are in [references/config.md](../foreman/locales/en/references/config.md).
 
 ## Configuration
 
-There are five files you can edit yourself. `/foreman-en:setup` ends by listing their full paths on your computer.
+There are five files you can edit yourself. `/foreman:setup` ends by listing their full paths on your computer.
 
 | File | Where | What it controls | When a change takes effect |
 |---|---|---|---|
@@ -414,7 +415,7 @@ There are five files you can edit yourself. `/foreman-en:setup` ends by listing 
 | Project preferences | `<project>/.claude/foreman.md` | This project only; wins over the user preferences where they conflict | Same as above |
 | Model notes | `~/.claude/foreman/models.md` | What each model is good and bad at, see [Model notes](#model-notes) | Same as above |
 
-If the `FOREMAN_CONFIG` environment variable points to another user config, the user preferences and model notes live next to that file. You can edit any of them directly, or tell Claude Code something like "use `/foreman-en:config` to switch complex tasks to ultra". Every setting is documented in [references/config.md](../foreman-en/skills/dispatch/references/config.md).
+If the `FOREMAN_CONFIG` environment variable points to another user config, the user preferences and model notes live next to that file. You can edit any of them directly, or tell Claude Code something like "use `/foreman:config` to switch complex tasks to ultra". Every setting is documented in [references/config.md](../foreman/locales/en/references/config.md).
 
 ### How the config is laid out
 
@@ -563,7 +564,7 @@ When one project needs different candidates, more or fewer models, or longer tim
 
 The same kind of task sometimes needs a different setup. A review of research evidence should be broad, with more providers and a gap seat; a review of high-risk code should be precise, with only the two strongest models at full effort. For that, `modules` can hold a setup per scene: `default`, plus scenes that list only what they change. If you don't need this, keep just `modules.default`.
 
-First describe the scenes in a preference file (`/foreman-en:setup` can write this for you):
+First describe the scenes in a preference file (`/foreman:setup` can write this for you):
 
 ```markdown
 <!-- foreman:scenes -->
@@ -591,7 +592,7 @@ Then add the scene blocks under `modules`:
 }
 ```
 
-Claude Code picks the scene from your routing each time it hands out work, and says which line it followed. Cells a scene doesn't set follow `default`. Details are under "Scenes" in [references/config.md](../foreman-en/skills/dispatch/references/config.md).
+Claude Code picks the scene from your routing each time it hands out work, and says which line it followed. Cells a scene doesn't set follow `default`. Details are under "Scenes" in [references/config.md](../foreman/locales/en/references/config.md).
 
 ### Preference files
 
@@ -609,11 +610,11 @@ Some habits don't fit in JSON: which code in your project counts as high-risk, o
 - Use role mode for discussions where performance and maintainability pull against each other.
 ```
 
-Preferences can change how things are done, but not the plugin's hard rules: required agents, which providers may receive your code, read-only discussions and reviews, the confirmations that need a pop-up, and each level's seat count stay as configured. Custom roles for role-mode discussions also go here (see "Custom roles" in [references/roles.md](../foreman-en/skills/dispatch/references/roles.md)).
+Preferences can change how things are done, but not the plugin's hard rules: required agents, which providers may receive your code, read-only discussions and reviews, the confirmations that need a pop-up, and each level's seat count stay as configured. Custom roles for role-mode discussions also go here (see "Custom roles" in [references/roles.md](../foreman/locales/en/references/roles.md)).
 
 ### Model notes
 
-`~/.claude/foreman/models.md` is where you write what you've learned about each model. `/foreman-en:setup` creates it with a section for each model you use: a line with its LiveBench tier, strengths and weaknesses, then "Strengths" and "Weaknesses" lines. For the GPT Astra and Sol, Gemini 4 and Claude Opus families those lines start out with the plugin's own judgments, marked "plugin default" (GPT, for example, is strong at backend programming but codes defensively and writes stiff prose); for other models they're left for you. When Claude is the host, its section's strengths also carry the plugin's former fixed split of the work: UI and visual design sign-off and text people read. Change or delete any of it where your experience differs. Later setup runs only add sections for new models; they never change what you wrote.
+`~/.claude/foreman/models.md` is where you write what you've learned about each model. `/foreman:setup` creates it with a section for each model you use: a line with its LiveBench tier, strengths and weaknesses, then "Strengths" and "Weaknesses" lines. For the GPT Astra and Sol, Gemini 4 and Claude Opus families those lines start out with the plugin's own judgments, marked "plugin default" (GPT, for example, is strong at backend programming but codes defensively and writes stiff prose); for other models they're left for you. When Claude is the host, its section's strengths also carry the plugin's former fixed split of the work: UI and visual design sign-off and text people read. Change or delete any of it where your experience differs. Later setup runs only add sections for new models; they never change what you wrote.
 
 ```markdown
 ## gpt-6-astra
@@ -632,7 +633,7 @@ Preferences can change how things are done, but not the plugin's hard rules: req
 - **How Claude Code uses them**: when a cell has several candidates, it picks by strengths and weaknesses; it turns the chosen model's weaknesses into concrete reminders in the brief (such as "add fallbacks only where the brief asks" for a model that codes defensively); it looks hardest at those weak spots when checking the result; and it weighs review and discussion points with each model's habits in mind.
 - **They're input, not verdicts**: whether a point holds is still checked against the code and the evidence. Where your notes and the LiveBench tiers disagree, your notes win. When Claude Code sees a model make the same kind of mistake again and again, it suggests adding a line.
 
-The matching rules are under "The model notes" in [references/config.md](../foreman-en/skills/dispatch/references/config.md).
+The matching rules are under "The model notes" in [references/config.md](../foreman/locales/en/references/config.md).
 
 ## Safety and privacy
 
@@ -648,7 +649,7 @@ The matching rules are under "The model notes" in [references/config.md](../fore
 
 ## Run records and stats
 
-Every handoff is recorded in `~/.claude/foreman/runs/<run_id>/`: the brief, the event stream, the changes and the final report. `/foreman-en:status` reads them.
+Every handoff is recorded in `~/.claude/foreman/runs/<run_id>/`: the brief, the event stream, the changes and the final report. `/foreman:status` reads them.
 
 - **Change tracking** uses a separate git repository inside the record folder, never your project's `.git`. It compares the whole working directory before and after a run, so it also notices files that you or another session changed meanwhile; those are marked as being of unknown origin, and Claude Code won't simply revert them. Paths ignored by `.gitignore` aren't tracked unless you ask for them with `--track`.
 - **Quota**: when Codex's quota runs out or an API balance is too low, the run is marked `quota_exhausted` and isn't retried; for Codex it includes the expected reset time.
@@ -659,7 +660,7 @@ Every handoff is recorded in `~/.claude/foreman/runs/<run_id>/`: the brief, the 
 
 foreman is developed and tested mainly in the Claude desktop app on Windows (including the Microsoft Store version), and also tested in the CLI. The macOS and Linux code paths are written but not yet tested in practice; issue reports are welcome.
 
-- **The desktop app's terminal panel** only accepts ASCII commands. If your run records folder has non-English characters in its path (a Chinese Windows user name, for example), `/foreman-en:setup` points it out; set `dispatch.runs_dir` to a plain-English path. The CLI isn't affected.
+- **The desktop app's terminal panel** only accepts ASCII commands. If your run records folder has non-English characters in its path (a Chinese Windows user name, for example), `/foreman:setup` points it out; set `dispatch.runs_dir` to a plain-English path. The CLI isn't affected.
 - **Apps started from a desktop** (such as the macOS desktop app) may have a PATH without Homebrew, nvm and similar folders. foreman also looks in common places such as `/opt/homebrew/bin` and `/usr/local/bin`; if a command still can't be found, set `bin` on that agent. The hooks run `node`, so it must be on the PATH too.
 - **The live view** redraws the whole screen, which Windows Terminal, macOS Terminal, iTerm2, the VS Code terminal and common Linux terminals all support; very simple terminals (`TERM=dumb`) get line-by-line output instead. If the intro looks wrong in your terminal, turn it off with `dispatch.intro: false`.
 
@@ -667,24 +668,37 @@ foreman is developed and tested mainly in the Claude desktop app on Windows (inc
 
 - **Desktop app**: download the new release and upload it the same way, then delete the old version under "My Uploads". A new upload can sit next to the old one instead of replacing it.
 - **Marketplace**: run `/plugin marketplace update claude-foreman`.
-- **If you have both the English and Chinese plugins**, upgrade both: an older version can't read config written by a newer one, such as Claude Code listed among `run` candidates or the newer pause points.
-- **Older configs keep working.** foreman rewrites older config layouts into the current one the first time it reads them, keeping every agent, effort and order, and backs up the original as `config.json.bak`. `/foreman-en:setup` also offers to tidy up what's left over, such as moving per-project settings into each project's own file.
+- **If foreman is installed more than once** (for example from the marketplace and under "My Uploads"), upgrade every copy: an older version can't read config written by a newer one, such as Claude Code listed among `run` candidates or the newer pause points.
+- **Older configs keep working.** foreman rewrites older config layouts into the current one the first time it reads them, keeping every agent, effort and order, and backs up the original as `config.json.bak`. `/foreman:setup` also offers to tidy up what's left over, such as moving per-project settings into each project's own file.
 - **The agy guard** updates itself after an upgrade; there's nothing to reinstall.
+
+### Upgrading to 2.0
+
+Since 2.0 the English and Chinese plugins are one plugin, `foreman`, and every command is `/foreman:...`. Your config, preference files, model notes and run records stay where they are and keep working.
+
+- **You had `foreman` (Chinese)**: upgrade as usual. foreman stays in Chinese if your model notes were created in Chinese; otherwise it follows the system until you choose. Run `/foreman:setup` to confirm.
+- **You had `foreman-en` (English)**: install `foreman` and remove `foreman-en`:
+  1. Marketplace: run `/plugin marketplace update claude-foreman`, then `/plugin install foreman@claude-foreman`. The marketplace marks `foreman-en` as removed; if it's still installed, run `/plugin uninstall foreman-en@claude-foreman`.
+  2. Desktop app: delete `foreman-en` under "My Uploads" and upload `foreman.plugin`.
+  3. Start a new session and run `/foreman:setup English`.
+- **You had both**: upgrade `foreman`, uninstall `foreman-en`, and start a new session. While both run, every reminder and block happens twice; `/foreman:setup` and the session-start notice point it out.
+- Commands written as `/foreman-en:...` in your preference files or model notes no longer exist; `/foreman:setup` lists them and offers to change them.
+- Going back to 1.3 is safe: it reads a config that has `language` and ignores the key.
 
 ### Upgrading from codex-bridge
 
 This plugin used to be called codex-bridge. Claude Code doesn't move a plugin to a new name on its own, so switch over once by hand:
 
 1. Uninstall the old plugin: `/plugin uninstall codex-bridge-en@claude-codex-bridge`. With both installed, their hooks block and remind twice.
-2. Install `foreman-en` as described in [Install and setup](#install-and-setup).
+2. Install `foreman` as described in [Install and setup](#install-and-setup), and choose English in setup.
 3. If you installed the old plugin through "My Uploads" in the desktop app, delete it there.
 
 Your settings move over by themselves the first time the new plugin runs:
 
 | Before | Now |
 |---|---|
-| Plugins `codex-bridge` / `codex-bridge-en`, marketplace `claude-codex-bridge` | `foreman` / `foreman-en`, marketplace `claude-foreman` |
-| `/codex-bridge-en:rescue` | `/foreman-en:run`; other commands only change their prefix |
+| Plugins `codex-bridge` / `codex-bridge-en`, marketplace `claude-codex-bridge` | `foreman` (one plugin for both languages since 2.0), marketplace `claude-foreman` |
+| `/codex-bridge-en:rescue` | `/foreman:run`; other commands only change their prefix |
 | Config `~/.claude/codex-bridge.json` | `~/.claude/foreman/config.json` (copied) |
 | Preferences `~/.claude/codex-bridge.md` | `~/.claude/foreman/preferences.md` (copied) |
 | Run records `~/.claude/codex-runs` | `~/.claude/foreman/runs` (moved once no runs are in progress there) |
@@ -695,9 +709,9 @@ The old config and preferences files are kept; delete them yourself once everyth
 
 ## Development
 
-- Both plugins share the same scripts: everything under `skills/dispatch/scripts/` except `language.json`, plus the hooks under `hooks/`. Edit only the copy in `foreman/`, then run `node tools/sync-shared.mjs` to copy it into `foreman-en/`; `node tools/sync-shared.mjs --check` verifies the two match.
+- Skill instructions come in two languages: each `foreman/skills/<skill>/SKILL.md` is a short English entry, and the instructions themselves are `foreman/locales/en/<skill>.md` and `foreman/locales/zh-CN/<skill>.md`, with `references/` next to them. Change both languages in the same change. `node tools/check-package.mjs` checks that the two sets have the same files, the message tables match, the web board page is up to date and the old package name is gone.
 - Tests: `npm test`, with nothing to install; see [tests/README.md](../tests/README.md).
-- Text shown to users and sent to agents lives in `messages.mjs`, in a Chinese and an English set. Each plugin has its own skills, `references/` and schemas.
+- Text shown to users and sent to agents lives in `messages.mjs`, in a Chinese and an English set; `scripts/language.mjs` works out which one applies. The three report schemas in `skills/dispatch/schemas/` are English only.
 - Model data: tiers in `scripts/model-tiers.json` (imported from LiveBench with `tools/import-livebench.mjs` before each release), identities and aliases in `scripts/models.json`, prices in `scripts/prices.json`.
 - The web board's page is built from `board/` with `node board/build.mjs`; its design notes are in `docs/board/`.
 

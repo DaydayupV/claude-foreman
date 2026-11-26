@@ -45,17 +45,17 @@ foreman, Claude Code के लिए एक प्लगइन है। यो
 
 **ज़रूरतें:** [Claude Code](https://claude.com/claude-code), Node.js 18+ और Git 2.25+, साथ में ऊपर दिए एजेंटों में से कोई भी, इंस्टॉल और लॉग-इन किया हुआ।
 
-**1. इंस्टॉल करें।** दो संस्करण हैं, जिनमें फ़र्क़ सिर्फ़ भाषा का है: `foreman-en` (अंग्रेज़ी) और `foreman` (चीनी)। इनमें से एक इंस्टॉल करें।
+**1. इंस्टॉल करें।** एक ही प्लगइन है, `foreman`, अंग्रेज़ी या चीनी में; भाषा सेटअप के दौरान चुनी जाती है। पहले `foreman-en` इस्तेमाल करते थे? [Upgrading to 2.0](docs/guide.md#upgrading-to-20) देखें।
 
-- **Claude डेस्कटॉप ऐप (सुझाया गया):** [नवीनतम रिलीज़](https://github.com/DaydayupV/claude-foreman/releases/latest) से `foreman-en.plugin` डाउनलोड करें और उसे प्लगइन के रूप में अपलोड करें।
+- **Claude डेस्कटॉप ऐप (सुझाया गया):** [नवीनतम रिलीज़](https://github.com/DaydayupV/claude-foreman/releases/latest) से `foreman.plugin` डाउनलोड करें और उसे प्लगइन के रूप में अपलोड करें।
 - **मार्केटप्लेस:**
 
   ```
   /plugin marketplace add DaydayupV/claude-foreman
-  /plugin install foreman-en@claude-foreman
+  /plugin install foreman@claude-foreman
   ```
 
-**2. सेटअप करें।** Claude Code में `/foreman-en:setup` चलाएँ। यह आपकी मशीन पर मौजूद टूल्स ढूँढता है, एक कॉन्फ़िग सुझाता है, और बताता है कि आप कौन-सी फ़ाइलें ख़ुद बदल सकते हैं।
+**2. सेटअप करें।** Claude Code में `/foreman:setup` चलाएँ। यह पूछता है कि कौन-सी भाषा इस्तेमाल करनी है, आपकी मशीन पर मौजूद टूल्स ढूँढता है, एक कॉन्फ़िग सुझाता है, और बताता है कि आप कौन-सी फ़ाइलें ख़ुद बदल सकते हैं।
 
 **3. हमेशा की तरह काम करें।** Claude Code से अपनी ज़रूरत बताइए, जैसे "ऑर्डर एक्सपोर्ट में तारीख़ का फ़िल्टर जोड़ो और उसके टेस्ट भी लिखो।" हर चरण पर वह तय करता है कि चर्चा करनी है, काम सौंपना है या रिव्यू करवाना है, और अंत में बताता है कि किसने क्या किया।
 
@@ -77,7 +77,7 @@ foreman, Claude Code के लिए एक प्लगइन है। यो
 
 ## योगदान
 
-Issues और pull requests का स्वागत है। दोनों संस्करण एक ही स्क्रिप्ट साझा करते हैं: `foreman/` में बदलाव करें, `foreman-en/` को अपडेट करने के लिए `node tools/sync-shared.mjs` चलाएँ, और बदलाव भेजने से पहले `npm test` चलाएँ। यूज़र गाइड का [Development](docs/guide.md#development) हिस्सा और [tests/README.md](tests/README.md) देखें।
+Issues और pull requests का स्वागत है। skills के निर्देश अंग्रेज़ी और चीनी दोनों में `foreman/locales/` में हैं: दोनों भाषाओं को एक ही pull request में बदलें, और भेजने से पहले `npm test` और `node tools/check-package.mjs` चलाएँ। यूज़र गाइड का [Development](docs/guide.md#development) हिस्सा और [tests/README.md](tests/README.md) देखें।
 
 ## लाइसेंस
 

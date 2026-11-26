@@ -45,17 +45,17 @@ Sans aucun agent configuré, le plugin fonctionne quand même et Claude Code fai
 
 **Prérequis :** [Claude Code](https://claude.com/claude-code), Node.js 18+ et Git 2.25+, plus n'importe lequel des agents ci-dessus, installé et connecté.
 
-**1. Installer.** Il existe deux éditions qui ne diffèrent que par la langue : `foreman-en` (anglais) et `foreman` (chinois). Installez-en une seule.
+**1. Installer.** Un seul plugin, `foreman`, en anglais ou en chinois ; la langue se choisit pendant la configuration. Vous utilisiez `foreman-en` ? Voir [Upgrading to 2.0](docs/guide.md#upgrading-to-20).
 
-- **Application de bureau Claude (recommandé) :** téléchargez `foreman-en.plugin` depuis la [dernière version](https://github.com/DaydayupV/claude-foreman/releases/latest) et importez-le comme plugin.
+- **Application de bureau Claude (recommandé) :** téléchargez `foreman.plugin` depuis la [dernière version](https://github.com/DaydayupV/claude-foreman/releases/latest) et importez-le comme plugin.
 - **Marketplace :**
 
   ```
   /plugin marketplace add DaydayupV/claude-foreman
-  /plugin install foreman-en@claude-foreman
+  /plugin install foreman@claude-foreman
   ```
 
-**2. Configurer.** Lancez `/foreman-en:setup` dans Claude Code. Il détecte les outils de votre machine, propose une configuration et liste les fichiers que vous pouvez modifier vous-même.
+**2. Configurer.** Lancez `/foreman:setup` dans Claude Code. Il demande quelle langue utiliser, détecte les outils de votre machine, propose une configuration et liste les fichiers que vous pouvez modifier vous-même.
 
 **3. Travailler comme d'habitude.** Demandez à Claude Code ce dont vous avez besoin, par exemple : « Ajoute un filtre par date à l'export des commandes et couvre-le par des tests. » À chaque étape, il décide s'il faut discuter, déléguer ou faire relire, et vous indique à la fin qui a fait quoi.
 
@@ -77,7 +77,7 @@ Quels agents prennent chaque niveau, combien participent et lesquels sont obliga
 
 ## Contribuer
 
-Les issues et pull requests sont les bienvenues. Les deux éditions partagent leurs scripts : modifiez `foreman/`, lancez `node tools/sync-shared.mjs` pour mettre à jour `foreman-en/`, puis `npm test` avant de proposer une modification. Voir [Development](docs/guide.md#development) dans le guide de l'utilisateur et [tests/README.md](tests/README.md).
+Les issues et pull requests sont les bienvenues. Les instructions des skills existent en anglais et en chinois, dans `foreman/locales/` : modifiez les deux langues dans la même pull request, et lancez `npm test` et `node tools/check-package.mjs` avant de l'envoyer. Voir [Development](docs/guide.md#development) dans le guide de l'utilisateur et [tests/README.md](tests/README.md).
 
 ## Licence
 

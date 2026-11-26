@@ -45,7 +45,7 @@ foreman 是一個 Claude Code 外掛。規劃、決策和驗收仍由 Claude Cod
 
 **需求**：[Claude Code](https://claude.com/claude-code)、Node.js 18 以上、Git 2.25 以上，再加上任意幾個上述協作方（安裝並登入）。
 
-**1. 安裝**：外掛有兩個版本，只差在語言：中文版 `foreman`（簡體中文介面）和英文版 `foreman-en`，擇一安裝即可。
+**1. 安裝**：只有一個外掛 `foreman`，英文和簡體中文都在裡面，語言在設定時選擇。以前裝的是 `foreman-en`？請見[升級到 2.0](docs/guide.zh-CN.md#升级到-20)。
 
 - **Claude 桌面版（推薦）**：從[最新 release](https://github.com/DaydayupV/claude-foreman/releases/latest) 下載 `foreman.plugin`，以外掛形式上傳。
 - **外掛市集**：
@@ -55,7 +55,7 @@ foreman 是一個 Claude Code 外掛。規劃、決策和驗收仍由 Claude Cod
   /plugin install foreman@claude-foreman
   ```
 
-**2. 設定**：在 Claude Code 中執行 `/foreman:setup`。它會找出你電腦上安裝了哪些工具、提出建議的設定，並列出你可以自行修改的檔案。
+**2. 設定**：在 Claude Code 中執行 `/foreman:setup`。它會先問你使用哪種語言，再找出你電腦上安裝了哪些工具、提出建議的設定，並列出你可以自行修改的檔案。
 
 **3. 照常工作**：直接告訴 Claude Code 你要做什麼，例如「幫訂單匯出加上日期篩選，並補上測試」。每一步要不要討論、交給誰、要不要審查，它都會自行判斷，最後告訴你每一步是誰完成的。
 
@@ -77,7 +77,7 @@ foreman 是一個 Claude Code 外掛。規劃、決策和驗收仍由 Claude Cod
 
 ## 參與貢獻
 
-歡迎提交 issue 和 pull request。兩個版本共用同一套腳本：修改 `foreman/` 裡的那份，執行 `node tools/sync-shared.mjs` 同步到 `foreman-en/`，送出前先跑一遍 `npm test`。詳見使用指南的[開發](docs/guide.zh-CN.md#开发)一節和 [tests/README.md](tests/README.md)。
+歡迎提交 issue 和 pull request。skill 說明有英文和簡體中文兩套，放在 `foreman/locales/` 下：修改時兩種語言請在同一個 pull request 裡一起改，送出前先跑一遍 `npm test` 和 `node tools/check-package.mjs`。詳見使用指南的[開發](docs/guide.zh-CN.md#开发)一節和 [tests/README.md](tests/README.md)。
 
 ## 授權
 

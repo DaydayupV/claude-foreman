@@ -45,7 +45,7 @@ foreman 是一个 Claude Code 插件。规划、决策和验收仍由 Claude Cod
 
 **前提**：[Claude Code](https://claude.com/claude-code)、Node.js 18 以上、Git 2.25 以上，再加上面任意几个协作方（装好并登录）。
 
-**1. 安装**：插件分两个版本，只有语言不同：中文版 `foreman`、英文版 `foreman-en`，装一个就行。
+**1. 安装**：只有一个插件 `foreman`，中英文都在里面，语言在设置时选。以前装的是 `foreman-en`？见[升级到 2.0](docs/guide.zh-CN.md#升级到-20)。
 
 - **Claude 桌面版（推荐）**：从[最新 release](https://github.com/DaydayupV/claude-foreman/releases/latest) 下载 `foreman.plugin`，作为插件上传。
 - **插件市场**：
@@ -55,7 +55,7 @@ foreman 是一个 Claude Code 插件。规划、决策和验收仍由 Claude Cod
   /plugin install foreman@claude-foreman
   ```
 
-**2. 设置**：在 Claude Code 里运行 `/foreman:setup`。它会找出你电脑上装了哪些工具、给出建议的配置，并列出你可以自己改的文件。
+**2. 设置**：在 Claude Code 里运行 `/foreman:setup`。它会先问你用哪种语言，再找出你电脑上装了哪些工具、给出建议的配置，并列出你可以自己改的文件。
 
 **3. 照常干活**：直接告诉 Claude Code 你要做什么，比如"给订单导出加一个日期筛选，并补上测试"。每一步要不要讨论、交给谁、要不要审查，它会自己判断，最后告诉你每一步是谁做的。
 
@@ -77,7 +77,7 @@ foreman 是一个 Claude Code 插件。规划、决策和验收仍由 Claude Cod
 
 ## 参与贡献
 
-欢迎提 issue 和 pull request。两个版本共用同一套脚本：改 `foreman/` 里的那份，运行 `node tools/sync-shared.mjs` 同步到 `foreman-en/`，提交前跑一遍 `npm test`。详见使用指南的[开发](docs/guide.zh-CN.md#开发)一节和 [tests/README.md](tests/README.md)。
+欢迎提 issue 和 pull request。skill 说明有英文和中文两套，在 `foreman/locales/` 下：改的时候两种语言在同一个 pull request 里一起改，提交前跑一遍 `npm test` 和 `node tools/check-package.mjs`。详见使用指南的[开发](docs/guide.zh-CN.md#开发)一节和 [tests/README.md](tests/README.md)。
 
 ## 许可证
 

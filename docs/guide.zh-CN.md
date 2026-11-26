@@ -65,7 +65,7 @@ flowchart LR
 
 foreman 主要在 Claude 桌面版的 Code 页里开发和测试，在那里每次派活后，实时画面会自己在终端面板里打开。
 
-1. 从[最新 release](https://github.com/DaydayupV/claude-foreman/releases/latest) 下载插件包：中文版是 `foreman.plugin`，英文版是 `foreman-en.plugin`。装一个就行（见[中文版和英文版](#中文版和英文版)）。同一个插件的 `.zip` 和 `.plugin` 内容完全相同。
+1. 从[最新 release](https://github.com/DaydayupV/claude-foreman/releases/latest) 下载 `foreman.plugin`。中英文都在里面，语言在设置时选（见[语言](#语言)）。`.zip` 和 `.plugin` 内容完全相同。
 2. 在 Claude 桌面版里把这个文件作为插件上传，装好后列在"我的上传"里。
 3. 打开 Code 页，运行 `/foreman:setup`（见[运行设置](#运行设置)）。
 
@@ -78,7 +78,7 @@ foreman 主要在 Claude 桌面版的 Code 页里开发和测试，在那里每�
 /plugin install foreman@claude-foreman
 ```
 
-英文版装 `foreman-en@claude-foreman`。命令行版派活、审查、讨论都和桌面版一样，区别只是实时画面要你自己在另一个终端里打开，Claude Code 会给你命令。
+命令行版派活、审查、讨论都和桌面版一样，区别只是实时画面要你自己在另一个终端里打开，Claude Code 会给你命令。
 
 以后怎么升级，见[升级](#升级)。
 
@@ -98,20 +98,21 @@ foreman 主要在 Claude 桌面版的 Code 页里开发和测试，在那里每�
 
 装好后运行 `/foreman:setup`。它会检查这台机器，带你把配置配好：
 
+- **语言**：第一次运行时问你用英文、中文还是跟随系统。
 - **找到了什么**：你装了哪些工具、它们能用的全部模型，以及每个模型支持的推理强度。
 - **现在的配置**：每类活的每一级交给谁、派几家、谁必选，有什么要注意的。
 - **修改建议**：每条都用一两句话说明。第一次设置或刚升级时，会先列出这一版的新东西、哪些要你动手。你可以在弹窗里一次接受，也可以逐项调整。
 
 最后它写好配置，生成或补全你的[模型特长文档](#模型特长文档)，并列出你可以自己改的五个文件在这台机器上的完整路径（见[配置](#配置)）。装了新工具、想换模型时，再跑一次就行。
 
-### 中文版和英文版
+### 语言
 
-有两个插件，只有语言不同：
+foreman 是一个插件，有英文和中文（简体）两种语言。两种语言的命令一样（`/foreman:setup`、`/foreman:run` 等），语言决定 foreman 的说明、提示、会话开始的提醒和网页看板用哪种文字。终端实时查看和 `status` 里的标签两种语言都是英文。
 
-- `foreman`：中文，命令是 `/foreman:setup` 这样
-- `foreman-en`：英文，命令是 `/foreman-en:setup` 这样
-
-装一个就行。两者读的是同一份配置、偏好文件、模型特长文档和运行记录，换语言不用重新设置。
+- 第一次运行 `/foreman:setup` 时会问你用哪种语言。以后随时可以用 `/foreman:setup English`、`/foreman:setup 中文` 或 `/foreman:setup 跟随系统` 改。
+- 选择写在用户配置顶层的 `language`：`"en"`、`"zh-CN"` 或 `"auto"`（跟随系统）。对所有项目都生效，项目配置改不了它。
+- 还没选的时候，foreman 按能看出来的依据定：从 1.x 升级上来的，看模型特长文档当初是用哪种语言生成的；否则看系统语言（Windows 上看区域格式）；都看不出来就用英文。没选之前，每次会话开始会有一句简短提示。
+- 环境变量 `FOREMAN_LANG` 会盖过这个设置，测试时方便用。
 
 ## 工作方式
 
@@ -267,7 +268,7 @@ flowchart TD
 - 默认 Claude Code 把"模型 → 角色"的分配写在回复里，注明每个角色对应议题的哪一点，然后开始；把 `dispatch.confirm.roles` 设成 `"ask"`，就会先弹窗请你确认。
 - 角色只决定一个模型重点看什么，结论照样按证据来，几个角色意见一致也不算多了证据。
 
-自定义角色写在[偏好文件](#偏好文件)里；完整的角色表在 [references/roles.md](../foreman/skills/dispatch/references/roles.md)。
+自定义角色写在[偏好文件](#偏好文件)里；完整的角色表在 [references/roles.md](../foreman/locales/zh-CN/references/roles.md)。
 
 ### 出图
 
@@ -278,7 +279,7 @@ flowchart TD
 - **交付前检查**：Claude Code 看对照拼图、自己截图，动画还会完整播放一遍，检查有没有闪烁。
 - **做不了的**：像素画、精确像素尺寸、大约 157 万像素以上的大图，以及大幅转身或换视角。
 
-`dispatch.confirm.image` 设成 `"auto"` 时，Claude Code 按你的要求选路线（没说就用推荐的那条），在回复里写明后直接开始。完整流程见 [references/image.md](../foreman/skills/dispatch/references/image.md)，`assets` 命令见 [references/assets-cli.md](../foreman/skills/dispatch/references/assets-cli.md)。
+`dispatch.confirm.image` 设成 `"auto"` 时，Claude Code 按你的要求选路线（没说就用推荐的那条），在回复里写明后直接开始。完整流程见 [references/image.md](../foreman/locales/zh-CN/references/image.md)，`assets` 命令见 [references/assets-cli.md](../foreman/locales/zh-CN/references/assets-cli.md)。
 
 ## 实时查看和网页看板
 
@@ -293,7 +294,7 @@ flowchart TD
 - 任务结束后画面留在屏幕上，写着用时、改动、token 用量和费用。加 `--verbose` 能看到全部细节，包括原始推理和命令输出。
 - 一个新对话第一次打开时，会先放几秒启动动画（模型的像素头像和一两句玩笑），按任意键跳过，`dispatch.intro: false` 关掉。
 
-完整的画面说明见 [references/watch.md](../foreman/skills/dispatch/references/watch.md)。
+完整的画面说明见 [references/watch.md](../foreman/locales/zh-CN/references/watch.md)。
 
 ### 网页看板
 
@@ -306,7 +307,7 @@ flowchart TD
 - **看板链接要当密码看待**：本机任何人拿到链接，都能在服务运行时打开看板。想换一个地址，先用 `node <插件的 scripts 目录>/cli.mjs board --stop` 关掉服务，再删掉运行记录目录里的 `board.address.json`。
 - 需要较新的浏览器（Chrome 或 Edge 111、Firefox 113、Safari 16.2 及以上），服务加标签页大约占 200 MB 内存；内存紧张的电脑上，`/foreman:setup` 会建议关着。
 
-回放已结束的对话来排查问题，见 [references/cli.md](../foreman/skills/dispatch/references/cli.md) 里的 `board` 一节。
+回放已结束的对话来排查问题，见 [references/cli.md](../foreman/locales/zh-CN/references/cli.md) 里的 `board` 一节。
 
 ## 协作方
 
@@ -400,7 +401,7 @@ Codex 装好就能做执行任务。opencode、pi、agy 和 CodeBuddy 要你在�
 - **agy** 把 `--add-dir` 加的目录当成只读；项目包含、或者本身就在你主目录下的 `.gemini` 或 `.claude`、foreman 的状态目录、运行记录目录里面时，不给它派执行任务。
 - **CodeBuddy** 在你的 CodeBuddy 用户设置里有 `permissions.deny` 或 `permissions.ask` 规则时，不接 `edit` 档的活。
 
-各家完整的规则见 [references/config.md](../foreman/skills/dispatch/references/config.md)。
+各家完整的规则见 [references/config.md](../foreman/locales/zh-CN/references/config.md)。
 
 ## 配置
 
@@ -414,7 +415,7 @@ Codex 装好就能做执行任务。opencode、pi、agy 和 CodeBuddy 要你在�
 | 项目偏好 | `<项目目录>/.claude/foreman.md` | 只管这个项目，和用户偏好冲突时以它为准 | 同上 |
 | 模型特长文档 | `~/.claude/foreman/models.md` | 各模型擅长什么、有什么短处，见[模型特长文档](#模型特长文档) | 同上 |
 
-`FOREMAN_CONFIG` 环境变量指向别的用户配置时，用户偏好和模型特长文档也放在那个文件所在的目录里。这些文件都可以直接改，也可以跟 Claude Code 说"用 `/foreman:config` 把复杂任务改成 ultra"这样的话。每一项设置的说明都在 [references/config.md](../foreman/skills/dispatch/references/config.md)。
+`FOREMAN_CONFIG` 环境变量指向别的用户配置时，用户偏好和模型特长文档也放在那个文件所在的目录里。这些文件都可以直接改，也可以跟 Claude Code 说"用 `/foreman:config` 把复杂任务改成 ultra"这样的话。每一项设置的说明都在 [references/config.md](../foreman/locales/zh-CN/references/config.md)。
 
 ### 配置的结构
 
@@ -591,7 +592,7 @@ Codex 装好就能做执行任务。opencode、pi、agy 和 CodeBuddy 要你在�
 }
 ```
 
-Claude Code 每次派活都按你写的场景路由挑场景，并说明依据的是哪一条。场景里没写的格子沿用 `default`。细节见 [references/config.md](../foreman/skills/dispatch/references/config.md) 的"场景"。
+Claude Code 每次派活都按你写的场景路由挑场景，并说明依据的是哪一条。场景里没写的格子沿用 `default`。细节见 [references/config.md](../foreman/locales/zh-CN/references/config.md) 的"场景"。
 
 ### 偏好文件
 
@@ -609,7 +610,7 @@ Claude Code 每次派活都按你写的场景路由挑场景，并说明依据�
 - 性能和可维护性互相拉扯的讨论用多角色模式。
 ```
 
-偏好能改变做事的方式，但改不了插件的硬规则：必选、材料能不能发给某一家、讨论和审查只读、需要弹窗确认的事、每一级的席位数，都照配置来。多角色讨论的自定义角色也写在这里（写法见 [references/roles.md](../foreman/skills/dispatch/references/roles.md) 的"自定义角色"）。
+偏好能改变做事的方式，但改不了插件的硬规则：必选、材料能不能发给某一家、讨论和审查只读、需要弹窗确认的事、每一级的席位数，都照配置来。多角色讨论的自定义角色也写在这里（写法见 [references/roles.md](../foreman/locales/zh-CN/references/roles.md) 的"自定义角色"）。
 
 ### 模型特长文档
 
@@ -632,7 +633,7 @@ Claude Code 每次派活都按你写的场景路由挑场景，并说明依据�
 - **Claude Code 怎么用它**：一格有几个候选时，按擅长和短处挑；把选中模型的短处变成任务说明里具体的提醒（比如对写代码偏防御的模型，写"只在任务说明要求的地方加兜底"）；验收时重点看这些短处；权衡审查和讨论意见时，也会考虑各个模型的习惯。
 - **它是参考，不是结论**：意见成不成立，照样对照代码和证据核实。它和 LiveBench 档位说法不一致时，以它为准。Claude Code 发现某个模型反复犯同一类错误时，会建议你补一句。
 
-匹配规则见 [references/config.md](../foreman/skills/dispatch/references/config.md) 的"模型特长文档"。
+匹配规则见 [references/config.md](../foreman/locales/zh-CN/references/config.md) 的"模型特长文档"。
 
 ## 安全和隐私
 
@@ -667,9 +668,22 @@ foreman 主要在 Windows 上的 Claude 桌面版里开发和测试（包括 Mic
 
 - **桌面版**：下载新版 release，照样上传，再到"我的上传"里删掉旧版。新上传的可能和旧版并存，不会自动替换。
 - **marketplace**：运行 `/plugin marketplace update claude-foreman`。
-- **中英两个插件都装了的**，要一起升级：旧版读不懂新版写进配置的内容，比如 `run` 候选里写了 Claude Code，或者新的暂停确认写法。
+- **同一台电脑上装了不止一份 foreman 的**（比如 marketplace 装了一份、"我的上传"里又有一份），每一份都要升级：旧版读不懂新版写进配置的内容，比如 `run` 候选里写了 Claude Code，或者新的暂停确认写法。
 - **旧配置照常能用**：foreman 第一次读到旧的配置写法时，会改写成现在的写法，每个协作方、推理强度和顺序都不变，原文件备份为 `config.json.bak`。`/foreman:setup` 还会提议清理旧版本留下的东西，比如把按项目写的设置挪到各项目自己的文件里。
 - **agy 守卫**升级后会自己换成新版，不用重装。
+
+### 升级到 2.0
+
+从 2.0 起，中英两个插件合成了一个 `foreman`，命令都是 `/foreman:...`。配置、偏好文件、模型特长文档和运行记录都留在原处，照常能用。
+
+- **原来装的是 `foreman`（中文）**：照常升级。模型特长文档当初是中文生成的，就继续用中文；否则在你选之前跟随系统。运行一次 `/foreman:setup` 确认即可。
+- **原来装的是 `foreman-en`（英文）**：装上 `foreman`，删掉 `foreman-en`：
+  1. marketplace：运行 `/plugin marketplace update claude-foreman`，再运行 `/plugin install foreman@claude-foreman`。市场会把 `foreman-en` 标成已移除；它还装着的话，运行 `/plugin uninstall foreman-en@claude-foreman`。
+  2. 桌面版：在"我的上传"里删掉 `foreman-en`，上传 `foreman.plugin`。
+  3. 开一个新会话，运行 `/foreman:setup English`。
+- **两个都装了的**：升级 `foreman`，卸载 `foreman-en`，再开一个新会话。两个同时运行时，提醒和拦截都会出现两遍；`/foreman:setup` 和会话开始的提示会指出来。
+- 偏好文件或模型特长文档里写的 `/foreman-en:...` 命令已经不存在了，`/foreman:setup` 会列出来，提议帮你改。
+- 退回 1.3 也没问题：它能读带 `language` 的配置，只是不认这一项。
 
 ### 从 codex-bridge 升级
 
@@ -683,7 +697,7 @@ foreman 主要在 Windows 上的 Claude 桌面版里开发和测试（包括 Mic
 
 | 原来 | 现在 |
 |---|---|
-| 插件 `codex-bridge` / `codex-bridge-en`，marketplace `claude-codex-bridge` | `foreman` / `foreman-en`，marketplace `claude-foreman` |
+| 插件 `codex-bridge` / `codex-bridge-en`，marketplace `claude-codex-bridge` | `foreman`（从 2.0 起中英文是同一个插件），marketplace `claude-foreman` |
 | `/codex-bridge:rescue` | `/foreman:run`；其他命令只换前缀 |
 | 配置 `~/.claude/codex-bridge.json` | `~/.claude/foreman/config.json`（自动复制） |
 | 偏好 `~/.claude/codex-bridge.md` | `~/.claude/foreman/preferences.md`（自动复制） |
@@ -695,9 +709,9 @@ foreman 主要在 Windows 上的 Claude 桌面版里开发和测试（包括 Mic
 
 ## 开发
 
-- 两个插件共用同一套脚本：`skills/dispatch/scripts/` 下除 `language.json` 以外的全部文件，加上 `hooks/` 下的钩子。只改 `foreman/` 里的那份，再运行 `node tools/sync-shared.mjs` 同步到 `foreman-en/`；`node tools/sync-shared.mjs --check` 检查两边是否一致。
+- skill 说明有两种语言：每个 `foreman/skills/<skill>/SKILL.md` 是一个很短的英文入口，说明正文是 `foreman/locales/en/<skill>.md` 和 `foreman/locales/zh-CN/<skill>.md`，`references/` 在它们旁边。改说明时两种语言在同一次改动里一起改。`node tools/check-package.mjs` 检查两套的文件一致、两套提示文字的键对得上、网页看板页面是最新构建、旧包名已经清掉。
 - 测试：`npm test`，不用装任何依赖，见 [tests/README.md](../tests/README.md)。
-- 给用户看的文字和发给协作方的提示都在 `messages.mjs` 里，中英文各一套。每个插件有自己的 skill、`references/` 和 schema。
+- 给用户看的文字和发给协作方的提示都在 `messages.mjs` 里，中英文各一套，用哪一套由 `scripts/language.mjs` 判断。`skills/dispatch/schemas/` 下的三个报告 schema 只有英文。
 - 模型数据：档位在 `scripts/model-tiers.json`（每次发版前用 `tools/import-livebench.mjs` 从 LiveBench 导入），模型身份和别名在 `scripts/models.json`，价格在 `scripts/prices.json`。
 - 网页看板的页面源码在 `board/` 下，用 `node board/build.mjs` 生成；设计说明在 `docs/board/`。
 
