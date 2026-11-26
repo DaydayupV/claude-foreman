@@ -266,15 +266,22 @@ function mergeConfig(base, extra) {
   return out;
 }
 
-function moduleScenes(modules, fail = die) {
+// modules 下面直接是场景块（不是平铺的 discuss、run、review、image，也不是空对象）
+const sceneBlocksOnly = (modules) => isObject(modules) && Object.keys(modules).length > 0
+  && !Object.keys(modules).some((key) => Object.hasOwn(MODULE_CELLS, key));
+
+function moduleScenes(modules, fail = die, project = false) {
   if (!isObject(modules)) fail(M.configInvalid('modules', M.invalid.object));
   const keys = Object.keys(modules), flat = keys.filter((key) => Object.hasOwn(MODULE_CELLS, key));
   if (flat.length && flat.length !== keys.length) fail(M.modulesMixed('modules'));
   // 空的 modules（项目配置里常见）等于什么都不覆盖
   if (flat.length || !keys.length) return { default: modules };
-  if (!Object.hasOwn(modules, 'default')) fail(M.modulesDefaultMissing('modules'));
   for (const scene of keys) if (!/^[a-z][a-z0-9-]*$/.test(scene)) fail(M.configInvalid(`modules.${scene}`, M.scenesBadName(scene)));
-  return modules;
+  if (Object.hasOwn(modules, 'default')) return modules;
+  // 项目配置可以只写场景块：没写的 default 当成空的，各场景叠在用户配置的同名场景或 default 上。
+  // 用户配置是最底下那一层，default 就是默认的一整套，照旧必须写。
+  if (project) return { default: {}, ...modules };
+  fail(M.modulesDefaultMissing('modules'));
 }
 
 function mergeScenes(cfg, extra, adapters, fail = die) {
@@ -354,8 +361,9 @@ function migrateConfig(config, file, base, project) {
   if (hasLevels && !isObject(config.levels)) die(M.configInvalid('levels', M.invalid.object));
   const { levels, ...current } = config;
   const blocks = hasLevels ? { default: levels } : current.modules === undefined ? null
-    : moduleScenes(current.modules, (message) => die(project ? M.projectConfigInvalid(file, message) : message));
-  const scenes = !!blocks && !hasLevels && blocks !== current.modules, sceneFormat = !!blocks && !hasLevels && !scenes;
+    : moduleScenes(current.modules, (message) => die(project ? M.projectConfigInvalid(file, message) : message), project);
+  // scenes：平铺或空的 modules 被整体放进了 default（只写场景块、补了空 default 的项目配置不算）
+  const scenes = !!blocks && !hasLevels && blocks.default === current.modules, sceneFormat = !!blocks && !hasLevels && !scenes;
   if (blocks) current.modules = blocks.default;
   const oldKeys = ['auto_dispatch', 'watch', 'discuss_max_rounds', 'codex_bin', 'model', 'max_parallel', 'sandbox', 'approval', 'timeout_min', 'stall_min', 'runs_dir'];
   const old = oldKeys.some((key) => Object.hasOwn(config, key))
@@ -808,7 +816,7 @@ function loadConfig(cwd, adapters) {
       }
       const merged = projectConfig(cfg, migrated, file, adapters);
       project_warnings = merged.warnings;
-      if (isObject(project.modules) && !Object.hasOwn(project.modules, 'default')) project_warnings.unshift({ kind: 'project_modules_flat', file, message: M.projectModulesFlat(file) });
+      if (isObject(project.modules) && !Object.hasOwn(project.modules, 'default') && !sceneBlocksOnly(project.modules)) project_warnings.unshift({ kind: 'project_modules_flat', file, message: M.projectModulesFlat(file) });
       imageConfigured ||= Object.values(migrated.modules || {}).some((modules) => isObject(modules?.image));
       cfg = merged.cfg;
       project_config = { path: file, cells: merged.cells };

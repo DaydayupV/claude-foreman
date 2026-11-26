@@ -136,6 +136,31 @@ test('项目先合成自己的场景视图，再覆盖用户视图；记录路�
   assert.deepEqual(out.project_config, { path: project, cells: ['default.run.complex', 'default.review.seats.complex', 'code.review.gap.complex', 'research.review.seats.complex', 'dispatch.timeout_min'] });
 });
 
+test('项目配置只写场景块时 default 当成空的：不覆盖格子，各场景叠在用户的同名场景或 default 上，不报错也不提示', async (t) => {
+  // 场景写在项目偏好里：用户偏好写了 research 而用户配置没有它的块时，不带 --cwd 的读取本来就会提醒，和这里无关
+  const h = sandbox(t), c = config(); h.write('.claude/foreman.md', block());
+  c.agents.second = { ...c.agents.codex, model: 'second' };
+  c.modules.code = { run: { complex: [{ agent: 'second' }] }, review: { seats: { complex: 3 } } }; h.config(c);
+  const user = output(await h.bridge(['config']));
+  const project = h.write('.claude/foreman.json', { dispatch: { timeout_min: 9 },
+    modules: { code: { review: { gap: { complex: true } } }, research: { run: { complex: [{ agent: 'codex', effort: 'low' }] } } } }), raw = read(project);
+  for (const lang of ['zh', 'en']) {
+    const r = await h.bridge(['config', '--cwd', h.cwd], { env: { FOREMAN_LANG: lang } }), out = output(r);
+    assert.equal(r.stderr, '');
+    assert.ok(!out.summary.warnings.some((w) => w.kind === 'project_modules_flat'));
+    assert.deepEqual(out.effective.modules.default, user.effective.modules.default);
+    assert.deepEqual(out.effective.modules.code.run.complex, [{ agent: 'second' }]);
+    assert.equal(out.effective.modules.code.review.seats.complex, 3); assert.equal(out.effective.modules.code.review.gap.complex, true);
+    assert.deepEqual(out.effective.modules.research.run.complex, [{ agent: 'codex', effort: 'low' }]);
+    assert.deepEqual(out.effective.modules.research.review, user.effective.modules.default.review);
+    assert.deepEqual(out.project_config, { path: project, cells: ['code.review.gap.complex', 'research.run.complex', 'dispatch.timeout_min'] });
+  }
+  output(await h.bridge([...planArgs(h, 'run'), '--scene', 'research', '--scene-why', '研究规则']));
+  const run = output(await h.bridge(['run', '--cwd', h.cwd, '--level', 'complex', '--brief', '-', '--no-snapshot', '--scene', 'research', '--scene-why', '研究规则']));
+  assert.equal(run.agent, 'codex');
+  assert.equal(read(project), raw);
+});
+
 test('一致性问题阻止所有 plan、直派、计划席启动与续接，config/check/status/stats 仍能读', async (t) => {
   const h = sandbox(t), c = config(); prefs(h); h.config(c);
   const p = output(await h.bridge(planArgs(h, 'run')));

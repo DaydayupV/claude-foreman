@@ -84,7 +84,9 @@ for (const lang of ['zh', 'en']) test('项目校验指出文件和具体字段�
     [{ modules: { default: { unknown: {} } } }, m.configInvalid('modules.default.unknown', m.invalid.module)],
     [{ modules: { default: null } }, m.configInvalid('modules.default', m.invalid.object)],
     [{ modules: { default: {}, run: {} } }, m.modulesMixed('modules')],
-    [{ modules: { code: {} } }, m.modulesDefaultMissing('modules')],
+    // 只写场景块、没有 default 可以，场景名照旧要合规
+    [{ modules: { Code: {} } }, m.configInvalid('modules.Code', m.scenesBadName('Code'))],
+    [{ modules: { code: null } }, m.configInvalid('modules.code', m.invalid.object)],
   ]) {
     const file = h.write('.claude/foreman.json', entry), before = read(file);
     failed(await h.bridge(configArgs(h), { env: { FOREMAN_LANG: lang } }), m.projectConfigInvalid(file, message));
