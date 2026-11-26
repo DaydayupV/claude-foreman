@@ -1,5 +1,20 @@
 {
+  "name": "claude-foreman",
+  "description": "A plugin that lets one AI coding agent lead the others: it hands out the work, runs discussions and reviews, and checks every result.",
   "private": true,
+  "license": "MIT",
+  "author": "DaydayupV",
+  "homepage": "https://github.com/DaydayupV/claude-foreman#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DaydayupV/claude-foreman.git"
+  },
+  "bugs": {
+    "url": "https://github.com/DaydayupV/claude-foreman/issues"
+  },
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "test": "node --test --test-concurrency=9 tests/*.test.mjs"
   }
