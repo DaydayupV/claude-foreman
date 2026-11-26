@@ -33,7 +33,7 @@ foreman 是一个 Claude Code 插件。规划、决策和验收仍由 Claude Cod
 | 协作方 | 讨论和审查 | 动手执行 | 说明 |
 |---|---|---|---|
 | [Codex CLI](https://github.com/openai/codex) | ✅ 只读 | ✅ | 推荐；出图只能交给它 |
-| [opencode](https://opencode.ai) 2.x | ✅ 只读 | ✅ edit 或 shell | 能用上多家厂商的模型 |
+| [opencode](https://github.com/anomalyco/opencode) 2.x | ✅ 只读 | ✅ edit 或 shell | 能用上多家厂商的模型 |
 | [pi](https://github.com/earendil-works/pi) | ✅ 只读 | ✅ edit 或 shell | 能用上多家厂商的模型 |
 | [Agy CLI](https://github.com/google-antigravity/antigravity-cli)（Google Antigravity） | ✅ 只读 | ✅ edit 或 shell | 已在 Windows 11 上验证 |
 | [CodeBuddy CLI](https://cnb.cool/codebuddy/codebuddy-code) | ✅ 只读 | ✅ edit 或 shell | 已在 Windows 11 + Git for Windows 上验证 |

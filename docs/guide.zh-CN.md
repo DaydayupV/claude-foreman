@@ -89,7 +89,7 @@ foreman 主要在 Claude 桌面版的 Code 页里开发和测试，在那里每�
 - Git 2.25 或更高版本，用来追踪协作方改了哪些文件。
 - 协作方，有几个配几个。一个都没有也能用，那样所有工作都由 Claude Code 自己做。
   - [Codex CLI](https://github.com/openai/codex)，已安装并登录。推荐，生成图片只能交给它。
-  - [opencode](https://opencode.ai) 2.x 或 [pi](https://github.com/earendil-works/pi)，用来接入各家模型。
+  - [opencode](https://github.com/anomalyco/opencode) 2.x 或 [pi](https://github.com/earendil-works/pi)，用来接入各家模型。
   - [Agy CLI](https://github.com/google-antigravity/antigravity-cli)（Google Antigravity CLI），已安装并登录。目前只在 Windows 11 上验证过。
   - [CodeBuddy CLI](https://cnb.cool/codebuddy/codebuddy-code)（腾讯云代码助手），已安装并登录。目前只在装了 Git for Windows 的 Windows 11 上验证过。
   - 兼容 OpenAI 接口的模型 API key，比如 DeepSeek、Kimi、MiMo，能参加讨论和审查。

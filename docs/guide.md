@@ -89,7 +89,7 @@ To upgrade later, see [Upgrading](#upgrading).
 - Git 2.25 or later, used to track which files an agent changed.
 - As many agents as you like. With none, the plugin still works, and Claude Code does everything itself.
   - The [Codex CLI](https://github.com/openai/codex), installed and signed in. Recommended; image generation can only go to Codex.
-  - [opencode](https://opencode.ai) 2.x or [pi](https://github.com/earendil-works/pi), to reach models from many providers.
+  - [opencode](https://github.com/anomalyco/opencode) 2.x or [pi](https://github.com/earendil-works/pi), to reach models from many providers.
   - [Agy CLI](https://github.com/google-antigravity/antigravity-cli) (Google Antigravity CLI), installed and signed in. Verified on Windows 11 so far.
   - [CodeBuddy CLI](https://cnb.cool/codebuddy/codebuddy-code) (Tencent Cloud's coding assistant), installed and signed in. Verified on Windows 11 with Git for Windows so far.
   - API keys for models with an OpenAI-compatible API, such as DeepSeek, Kimi or MiMo. These join discussions and reviews.
