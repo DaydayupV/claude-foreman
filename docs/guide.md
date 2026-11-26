@@ -90,8 +90,8 @@ To upgrade later, see [Upgrading](#upgrading).
 - As many agents as you like. With none, the plugin still works, and Claude Code does everything itself.
   - The [Codex CLI](https://github.com/openai/codex), installed and signed in. Recommended; image generation can only go to Codex.
   - [opencode](https://opencode.ai) 2.x or [pi](https://github.com/earendil-works/pi), to reach models from many providers.
-  - Agy CLI (Google Antigravity CLI), installed and signed in. Verified on Windows 11 so far.
-  - CodeBuddy CLI (Tencent Cloud's coding assistant), installed and signed in. Verified on Windows 11 with Git for Windows so far.
+  - [Agy CLI](https://github.com/google-antigravity/antigravity-cli) (Google Antigravity CLI), installed and signed in. Verified on Windows 11 so far.
+  - [CodeBuddy CLI](https://cnb.cool/codebuddy/codebuddy-code) (Tencent Cloud's coding assistant), installed and signed in. Verified on Windows 11 with Git for Windows so far.
   - API keys for models with an OpenAI-compatible API, such as DeepSeek, Kimi or MiMo. These join discussions and reviews.
 
 ### Running setup
@@ -364,7 +364,7 @@ Install pi with `npm install -g @earendil-works/pi-coding-agent`. It works like 
 
 ### CodeBuddy
 
-Install the CodeBuddy CLI with `npm install -g @tencent-ai/codebuddy-code` (the command is `codebuddy` or `cbc`) and sign in. Verified on Windows 11 so far, where Git for Windows is required.
+Install the [CodeBuddy CLI](https://cnb.cool/codebuddy/codebuddy-code) with `npm install -g @tencent-ai/codebuddy-code` (the command is `codebuddy` or `cbc`) and sign in. Verified on Windows 11 so far, where Git for Windows is required.
 
 1. **Sign in**: run `codebuddy`, sign in with `/login`, then run `codebuddy --help` and look at the models under "Currently supported".
 2. **Add them**: one entry per model, such as `{ "type": "codebuddy cli", "model": "deepseek-v4.1-flash" }`. Add `"run_access"` if you want it to do hands-on work (see [Letting agents change files](#letting-agents-change-files)).
@@ -375,7 +375,7 @@ Install the CodeBuddy CLI with `npm install -g @tencent-ai/codebuddy-code` (the 
 
 ### agy
 
-Agy CLI (Google Antigravity CLI, command `agy`) can join discussions and reviews, and do hands-on work once you allow it. Verified on Windows 11 so far.
+[Agy CLI](https://github.com/google-antigravity/antigravity-cli) (Google Antigravity CLI, command `agy`) can join discussions and reviews, and do hands-on work once you allow it. Verified on Windows 11 so far.
 
 1. **Install the guard.** agy can't load a plugin per call, so foreman controls its tools through a guard in agy's global hooks. When `/foreman:setup` adds agy, it asks for your consent first, then installs the guard under `~/.gemini/config/` (backing up your existing `hooks.json`). After a plugin update, the guard updates itself the next time agy is used; there's nothing to reinstall.
 2. **Add the models.** Run `agy models` to see what you can use. agy puts the effort at the end of the model ID (`gemini-3.8-flash-high`); in foreman you write the model and the effort separately, `{ "type": "agy cli", "model": "gemini-3.8-flash" }` with `"effort": "high"` in the cell.

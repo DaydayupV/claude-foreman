@@ -35,8 +35,8 @@ foreman, Claude Code के लिए एक प्लगइन है। यो
 | [Codex CLI](https://github.com/openai/codex) | ✅ केवल पढ़ना | ✅ | सुझाया गया; इमेज बनाने का काम सिर्फ़ इसी को जाता है |
 | [opencode](https://opencode.ai) 2.x | ✅ केवल पढ़ना | ✅ edit या shell | कई कंपनियों के मॉडल तक पहुँच |
 | [pi](https://github.com/earendil-works/pi) | ✅ केवल पढ़ना | ✅ edit या shell | कई कंपनियों के मॉडल तक पहुँच |
-| Agy CLI (Google Antigravity) | ✅ केवल पढ़ना | ✅ edit या shell | Windows 11 पर जाँचा गया |
-| CodeBuddy CLI | ✅ केवल पढ़ना | ✅ edit या shell | Windows 11 और Git for Windows के साथ जाँचा गया |
+| [Agy CLI](https://github.com/google-antigravity/antigravity-cli) (Google Antigravity) | ✅ केवल पढ़ना | ✅ edit या shell | Windows 11 पर जाँचा गया |
+| [CodeBuddy CLI](https://cnb.cool/codebuddy/codebuddy-code) | ✅ केवल पढ़ना | ✅ edit या shell | Windows 11 और Git for Windows के साथ जाँचा गया |
 | OpenAI-संगत API | ✅ | — | DeepSeek, Kimi, MiMo आदि |
 
 कोई भी एजेंट सेट न हो, तब भी प्लगइन काम करता है और सारा काम Claude Code ख़ुद करता है।

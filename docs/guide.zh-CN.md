@@ -90,8 +90,8 @@ foreman 主要在 Claude 桌面版的 Code 页里开发和测试，在那里每�
 - 协作方，有几个配几个。一个都没有也能用，那样所有工作都由 Claude Code 自己做。
   - [Codex CLI](https://github.com/openai/codex)，已安装并登录。推荐，生成图片只能交给它。
   - [opencode](https://opencode.ai) 2.x 或 [pi](https://github.com/earendil-works/pi)，用来接入各家模型。
-  - Agy CLI（Google Antigravity CLI），已安装并登录。目前只在 Windows 11 上验证过。
-  - CodeBuddy CLI（腾讯云代码助手），已安装并登录。目前只在装了 Git for Windows 的 Windows 11 上验证过。
+  - [Agy CLI](https://github.com/google-antigravity/antigravity-cli)（Google Antigravity CLI），已安装并登录。目前只在 Windows 11 上验证过。
+  - [CodeBuddy CLI](https://cnb.cool/codebuddy/codebuddy-code)（腾讯云代码助手），已安装并登录。目前只在装了 Git for Windows 的 Windows 11 上验证过。
   - 兼容 OpenAI 接口的模型 API key，比如 DeepSeek、Kimi、MiMo，能参加讨论和审查。
 
 ### 运行设置
@@ -364,7 +364,7 @@ flowchart TD
 
 ### CodeBuddy
 
-用 `npm install -g @tencent-ai/codebuddy-code` 安装 CodeBuddy CLI（命令是 `codebuddy` 或 `cbc`）并登录。目前只在 Windows 11 上验证过，需要装 Git for Windows。
+用 `npm install -g @tencent-ai/codebuddy-code` 安装 [CodeBuddy CLI](https://cnb.cool/codebuddy/codebuddy-code)（命令是 `codebuddy` 或 `cbc`）并登录。目前只在 Windows 11 上验证过，需要装 Git for Windows。
 
 1. **登录**：运行 `codebuddy`，用 `/login` 登录，再运行 `codebuddy --help`，看"Currently supported"下面列的模型。
 2. **写进配置**：每个模型一条，比如 `{ "type": "codebuddy cli", "model": "deepseek-v4.1-flash" }`。想让它做执行任务，再加上 `"run_access"`（见[让协作方改文件](#让协作方改文件)）。
@@ -375,7 +375,7 @@ flowchart TD
 
 ### agy
 
-Agy CLI（Google Antigravity CLI，命令是 `agy`）能参加讨论和审查，你允许后也能做执行任务。目前只在 Windows 11 上验证过。
+[Agy CLI](https://github.com/google-antigravity/antigravity-cli)（Google Antigravity CLI，命令是 `agy`）能参加讨论和审查，你允许后也能做执行任务。目前只在 Windows 11 上验证过。
 
 1. **装守卫**：agy 不能按次加载插件，foreman 只能靠 agy 全局钩子里的守卫管住它的工具。`/foreman:setup` 加 agy 时会先征得你同意，再把守卫装到 `~/.gemini/config/` 下（会先备份你现有的 `hooks.json`）。插件升级后，下次用到 agy 时守卫会自己换成新版，不用重装。
 2. **写进配置**：运行 `agy models` 看能用哪些模型。agy 把推理强度写在模型 ID 末尾（`gemini-3.8-flash-high`）；在 foreman 里模型和推理强度分开写：`{ "type": "agy cli", "model": "gemini-3.8-flash" }`，格子里写 `"effort": "high"`。

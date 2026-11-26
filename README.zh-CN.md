@@ -35,8 +35,8 @@ foreman 是一个 Claude Code 插件。规划、决策和验收仍由 Claude Cod
 | [Codex CLI](https://github.com/openai/codex) | ✅ 只读 | ✅ | 推荐；出图只能交给它 |
 | [opencode](https://opencode.ai) 2.x | ✅ 只读 | ✅ edit 或 shell | 能用上多家厂商的模型 |
 | [pi](https://github.com/earendil-works/pi) | ✅ 只读 | ✅ edit 或 shell | 能用上多家厂商的模型 |
-| Agy CLI（Google Antigravity） | ✅ 只读 | ✅ edit 或 shell | 已在 Windows 11 上验证 |
-| CodeBuddy CLI | ✅ 只读 | ✅ edit 或 shell | 已在 Windows 11 + Git for Windows 上验证 |
+| [Agy CLI](https://github.com/google-antigravity/antigravity-cli)（Google Antigravity） | ✅ 只读 | ✅ edit 或 shell | 已在 Windows 11 上验证 |
+| [CodeBuddy CLI](https://cnb.cool/codebuddy/codebuddy-code) | ✅ 只读 | ✅ edit 或 shell | 已在 Windows 11 + Git for Windows 上验证 |
 | 兼容 OpenAI 接口的 API | ✅ | — | DeepSeek、Kimi、MiMo 等 |
 
 一个协作方都不配也能用，这时所有事都由 Claude Code 自己做。

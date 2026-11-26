@@ -35,8 +35,8 @@ foreman es un plugin para Claude Code. Claude Code sigue planificando, decidiend
 | [Codex CLI](https://github.com/openai/codex) | ✅ solo lectura | ✅ | Recomendado; el único para generar imágenes |
 | [opencode](https://opencode.ai) 2.x | ✅ solo lectura | ✅ edit o shell | Da acceso a modelos de muchos proveedores |
 | [pi](https://github.com/earendil-works/pi) | ✅ solo lectura | ✅ edit o shell | Da acceso a modelos de muchos proveedores |
-| Agy CLI (Google Antigravity) | ✅ solo lectura | ✅ edit o shell | Verificado en Windows 11 |
-| CodeBuddy CLI | ✅ solo lectura | ✅ edit o shell | Verificado en Windows 11 con Git for Windows |
+| [Agy CLI](https://github.com/google-antigravity/antigravity-cli) (Google Antigravity) | ✅ solo lectura | ✅ edit o shell | Verificado en Windows 11 |
+| [CodeBuddy CLI](https://cnb.cool/codebuddy/codebuddy-code) | ✅ solo lectura | ✅ edit o shell | Verificado en Windows 11 con Git for Windows |
 | API compatible con OpenAI | ✅ | — | DeepSeek, Kimi, MiMo y otros |
 
 Sin ningún agente configurado, el plugin sigue funcionando y Claude Code lo hace todo.

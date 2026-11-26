@@ -35,8 +35,8 @@ foreman is a Claude Code plugin. Claude Code keeps planning, deciding and checki
 | [Codex CLI](https://github.com/openai/codex) | ✅ read-only | ✅ | Recommended; the only agent for image generation |
 | [opencode](https://opencode.ai) 2.x | ✅ read-only | ✅ edit or shell | Reaches models from many providers |
 | [pi](https://github.com/earendil-works/pi) | ✅ read-only | ✅ edit or shell | Reaches models from many providers |
-| Agy CLI (Google Antigravity) | ✅ read-only | ✅ edit or shell | Verified on Windows 11 |
-| CodeBuddy CLI | ✅ read-only | ✅ edit or shell | Verified on Windows 11 with Git for Windows |
+| [Agy CLI](https://github.com/google-antigravity/antigravity-cli) (Google Antigravity) | ✅ read-only | ✅ edit or shell | Verified on Windows 11 |
+| [CodeBuddy CLI](https://cnb.cool/codebuddy/codebuddy-code) | ✅ read-only | ✅ edit or shell | Verified on Windows 11 with Git for Windows |
 | OpenAI-compatible API | ✅ | — | DeepSeek, Kimi, MiMo and others |
 
 With no agents set up, the plugin still works and Claude Code does everything itself.
