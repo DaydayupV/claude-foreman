@@ -559,6 +559,7 @@ When one project needs different candidates, more or fewer models, or longer tim
 
 - It can only set `modules` and four settings under `dispatch` (`discuss_max_rounds`, `timeout_min`, `stall_min`, `busy_ask_min`). Agents, pause points and the web board belong to the user config, and a project can't add agents of its own.
 - A cell it sets replaces the user config's cell as a whole; cells it doesn't set keep your values.
+- It can also be written by [scene](#configuring-by-scene), and it may hold only scene blocks with no `default`. For example, `"modules": { "research": { … } }` changes just those cells of the research scene in this project, layered onto the research scene of your user config (or onto your `default` if the user config has no such scene); everything else follows your user config.
 
 ### Configuring by scene
 
@@ -592,7 +593,7 @@ Then add the scene blocks under `modules`:
 }
 ```
 
-Claude Code picks the scene from your routing each time it hands out work, and says which line it followed. Cells a scene doesn't set follow `default`. Details are under "Scenes" in [references/config.md](../foreman/locales/en/references/config.md).
+Claude Code picks the scene from your routing each time it hands out work, and says which line it followed. Cells a scene doesn't set follow `default`. The user config must have `default`; a project config may hold only scene blocks, and whatever it doesn't set follows the user config. Details are under "Scenes" in [references/config.md](../foreman/locales/en/references/config.md).
 
 ### Preference files
 

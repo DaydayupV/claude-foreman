@@ -559,6 +559,7 @@ Codex 装好就能做执行任务。opencode、pi、agy 和 CodeBuddy 要你在�
 
 - 它只能写 `modules`，以及 `dispatch` 下的四项（`discuss_max_rounds`、`timeout_min`、`stall_min`、`busy_ask_min`）。协作方、暂停确认和网页看板只能写在用户配置里，项目也不能自己加协作方。
 - 它写了的格子整格替换用户配置的那一格，没写的格子沿用你的设置。
+- 它也可以按[场景](#按场景配置)写，而且可以只写场景块、不写 `default`：比如只写 `"modules": { "research": { … } }`，就只改这个项目里 research 场景的那几格，叠在你用户配置的 research 场景上（用户配置没有这个场景时叠在你的 `default` 上），其余都沿用你的用户配置。
 
 ### 按场景配置
 
@@ -592,7 +593,7 @@ Codex 装好就能做执行任务。opencode、pi、agy 和 CodeBuddy 要你在�
 }
 ```
 
-Claude Code 每次派活都按你写的场景路由挑场景，并说明依据的是哪一条。场景里没写的格子沿用 `default`。细节见 [references/config.md](../foreman/locales/zh-CN/references/config.md) 的"场景"。
+Claude Code 每次派活都按你写的场景路由挑场景，并说明依据的是哪一条。场景里没写的格子沿用 `default`。用户配置里一定要有 `default`；项目配置可以只写场景块，没写到的部分沿用用户配置。细节见 [references/config.md](../foreman/locales/zh-CN/references/config.md) 的"场景"。
 
 ### 偏好文件
 
