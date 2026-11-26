@@ -1,6 +1,6 @@
 # foreman 黑盒回归基线
 
-在仓库根目录运行 `npm test`。单文件可用 `node --test tests/discuss.test.mjs`，也可替换为下面任意测试文件。仅使用 Node 内置模块和已有的 Git，不安装依赖。
+在仓库根目录运行 `npm test`（要 Node 18.18 或更高：它用 `--import` 预加载 `tests/helpers.mjs`）。单文件可用 `node --test tests/discuss.test.mjs`，也可替换为下面任意测试文件。仅使用 Node 内置模块和已有的 Git，不安装依赖。
 
 所有产品调用都是子进程：`node foreman/skills/dispatch/scripts/cli.mjs` 或 `foreman/hooks/*.mjs`。仅导入允许的 `messages.mjs` 取提示文字。基线固定当前实现，不预先要求设计文档中后续阶段的行为。
 

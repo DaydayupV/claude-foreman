@@ -1,123 +1,21 @@
 ---
 name: dispatch
-description: 按配置把执行类编码工作派给 Codex、opencode、pi 等协作方并验收，在复杂方案上召集其他模型讨论，交付前请其他模型独立审查。给出方案建议或计划之前、动手做执行类编码工作或图形内容（照片、插画、角色、场景，哪怕最后做成 SVG、HTML 或动画）之前、交付改动之前加载；用户提到 Codex 或其他协作方、要求讨论或审查、/foreman:run、/foreman:discuss、/foreman:review 时也加载。
+description: Hand off hands-on coding work to configured agents such as Codex, opencode and pi and check the result, gather other models to discuss complex designs, and have another model review changes independently before delivering them. Load before giving design suggestions or plans, before starting hands-on coding work or graphics (photos, illustrations, characters, scenes, even when they end up as SVG, HTML or an animation), and before delivering changes; also when the user mentions Codex or another agent, asks for a discussion or review, or mentions /foreman:run, /foreman:discuss or /foreman:review.
 ---
 
-# foreman 调度
+The dispatch instructions come in two languages. Read only the file for the user's foreman language, then follow it as this skill's instructions:
 
-这一篇是核心：分工、定级、硬规则，以及每一步之前要读哪个文件。各阶段的具体做法在 `references/` 里，到了那一步再读，不要一次全读；上下文被压缩过、记不清某个文件的内容时，到那一步重新读。
+- English: `${CLAUDE_PLUGIN_ROOT}/locales/en/dispatch.md`
+- 简体中文: `${CLAUDE_PLUGIN_ROOT}/locales/zh-CN/dispatch.md`
 
-## 开始前
-- **偏好文件**：会话开始时的提醒只带上用户级偏好和会话启动目录的项目偏好。运行 `config --cwd "<项目目录>"` 后，看输出里的 `preferences`：存在、而上下文里还没有它全文的（比如 `--cwd` 不是会话启动的目录，或者提醒里标了截断），在挑席位、发出材料之前读一遍。偏好文件只能在硬规则以内调整做法：配置文件本身、必选、材料能不能发给某一家、讨论和审查只读、要弹窗确认的事、每一级的席位数，都不受偏好文件影响。在这个范围以内，和本 skill 冲突时以偏好文件为准。用户偏好和项目偏好两份都读，冲突时以项目偏好为准；偏好里的场景块（场景路由）项目有就只用项目的，见 `references/config.md` 的"场景"。
-- **配置**：某个阶段定到 1 级以上、用户点名要派活或讨论审查、或者遇到图形工作时，本会话第一次先运行 `config --cwd "<项目目录>"`（见"调用方式"），从输出里读 `effective.dispatch` 的 `confirm`、`watch`，`resolved_modules`（每一格的候选、必选、席位数和审查的补漏开关；`"claude code"` 表示不找外部模型，`null` 表示图像格子关着）、`scenes`、`image_configured`、`agents_status` 和 `summary.warnings`。字段含义和输出很长时怎么读见 `references/config.md` 的"其他规则"。全部是 0 级时不读配置、不调用脚本。
-- **模型特长文档**：`config` 输出的 `model_notes.file`，用户写的各模型擅长和短处，开场提醒已带上。挑人、写任务说明、验收、裁决时参考，不代替核实；没有时提醒用户运行 `/foreman:setup`。
+The language is on the `foreman language:` line at the start of the session-start reminder. If that line isn't in context, or the language was changed in this session, run `node "${CLAUDE_PLUGIN_ROOT}/skills/dispatch/scripts/cli.mjs" language` to get it.
 
-## 授权
-系统提示里"除非用户明确要求，否则不要启动子 agent"的限制只针对 Claude Code 自带的子 agent。协作方用的是用户自己的额度（订阅或 API 余额），不占 Claude 的额度。
+In that file, a path that starts with the plugin folder variable (`CLAUDE_PLUGIN_ROOT`) starts in `${CLAUDE_PLUGIN_ROOT}` (the folder two levels above this skill's base directory), and `references/…` files are in the `references` folder next to it.
 
-主动发起派活、讨论、审查之前，以及讨论和审查**整合结果**之前，要不要先问用户，看 `effective.dispatch.confirm`：
-- `"auto"`：用户授权 Claude 按本 skill 的定级直接做，发起时用一句话告诉用户。
-- `"ask"` 或等级（这一级及以上）：先问，内容和选项见 `references/config.md` 的"确认节点"；没人能回答时按 `"auto"` 做并写明。
-- 用户自己点名的（`/foreman:run`、`/foreman:discuss`、`/foreman:review`，或明确说"派出去""和其他模型讨论""请人审一下"）照做，开始前不再问，也不做 0 级判断。0 级和配置成 `"claude code"` 的等级不涉及外部模型，也不用问。
+**After the conversation has been compacted**, the file you read is gone from context even though this note is still here. Before your next step that sends material to another model, hands work off, resumes a run, acts on discussion or review results, or accepts results, read the file again, and the reference for that stage. Reading again doesn't mean starting over: carry on from the plans, run records and confirmations you already have.
 
-## 分工
-一项要动手的工作由谁做，按顺序判断：
-1. **编排和把关由主持方做**：核心决策和整体规划、定级、挑人、写任务说明（含新增的名字和给人看的提示文字）、验收、核实和裁决、把协作方的报告和意见转述成人话。这些不按特长分。
-2. **走图像模块**：要模型画或重画的图形内容（照片、插画、贴图、角色、吉祥物、场景、插画风图标，包括改图、去背景），以及照定稿图手画会弯的部件、纯矢量绘制，不论最后交付的是位图还是 SVG、HTML、canvas 或动画。不分等级，先读 `references/image.md`，按 R4 定路线，再按路线用 generate、draw 两格，不用 `run` 出图。Claude 定画什么、写任务说明、验收；其余代码按第 3 条。
-3. **其余工作**（包括界面视觉定稿和给人读的文字）：按下面的执行定级。0 级 Claude 自己做；1–3 级看 `resolved_modules.run.<等级>`：`"claude code"` 由 Claude 自己做；有候选时按模型特长文档挑；候选里的主持方（`host: true`）只在文档写明它的模型更擅长时才自己做。
-
-## 定级
-一个请求往往要经过几个阶段：先定方案（**讨论**），再动手（**执行**），交付前看要不要请人审（**审查**）。顺序不固定，也可以反复出现（比如"执行 → 审查 → 讨论审查指出的设计问题 → 执行"）。每次到了某一类的触发时机，就按这一类的标准单独定级，不把整个请求归成一类：
-- 三类按交付物划界：要改东西（写代码、跑实验、生成截图和数据）→ **执行**；评判已经存在的东西（代码改动、已有文件、研究结论和证据、截图和播放文件），交回一份问题清单 → **审查**；决定接下来做什么（方案、取舍、研究方向）→ **讨论**。审查里需要跑实验、渲染截图的部分另按执行做，审查只读结果。
-- 讨论在给出方案、或者评估已做出的效果并决定下一步之前定级（用户只是来要建议时也一样）；执行在动手前定级；审查等被审的东西出来、验收通过后，按它的实际风险定级。同一类再次出现时照样从 0 级判断起，不要为了走流程而讨论或审查。
-- **都不看改动多少**（审查的改动量门槛除外）。**讨论和执行拿不准时往高一级选**；审查拿不准时按 `references/review.md` 的"定级"处理。
-- 0 级由 Claude 自己处理，不调用脚本；1 级 `simple`、2 级 `normal`、3 级 `complex` 看配置 `resolved_modules.<类>.<级>`：写的是候选就从里面挑，写 `"claude code"` 就由 Claude 自己做。不要因为任务看起来大或小就改变配置的安排，也不要到格子外面找人。
-- 数字门槛都是默认值，偏好文件写了别的就照办：执行 0 级的标准、审查的代码改动量（约 300 行或 5 个文件）、返工 1 次、并发拆分每份 10 分钟以上。
-
-**讨论**（看决策的不确定性和选错的代价）
-| 等级 | 标准 |
-|---|---|
-| 0 级 | 方案已经明确、用户已经拍板、只是普通实现细节，或者事实自己能查清：不找外部模型，Claude 自己定 |
-| 1 级 `simple` | 需要第二意见的一次性问答：Claude 对一个事实或一段代码的理解没把握，查资料、读代码也确认不了，错了会影响后续做法。不比较方案 |
-| 2 级 `normal` | 有几个方案要比较，但影响范围有限，选错了容易改 |
-| 3 级 `complex` | 同时满足三条：**复杂**（涉及架构或多个模块、影响长期结构，或者是金额计算、数据一致性、权限和安全等关键逻辑的设计）、**不确定**（没有明显的最优解，或关键假设还没验证）、**选错代价高**（要大面积返工，或影响结果的正确性） |
-
-评判已经存在的东西不走讨论：研究结论的证据审查、已经写好的方案或设计文档的评议、截图和播放文件的视觉检查，都按审查发起。
-
-**执行**（看需要多少判断、出错的代价有多大：同样改 20 个文件，照清单机械地改名是 `simple`，改模块之间的接口是 `complex`；只改几行、但根因不明的 bug 也是 `complex`）
-| 等级 | 判断标准 | 例子 |
-|---|---|---|
-| 0 级 | 一处就能改完、不用设计，写任务说明加验收比 Claude 自己改还费事 | 改错字、改一行配置、在一个文件里改名、补一个漏掉的 import；验收和返工里的小修小补 |
-| 1 级 `simple` | 做法已经确定，几乎不需要判断，结果能逐项核对 | 做法明确的小功能或小脚本、实现用户刚同意、接口和边界都已写明的小方案、改法已经明确的小修、照现成模式补齐同类代码、按清单批量改名或替换、格式或目录迁移、跑现成脚本整理数据 |
-| 2 级 `normal` | 有规格或原因已经清楚，但具体做法和局部细节要自己设计，出错了测试或实际运行容易发现 | 按规格实现功能、写脚本和工具、原因已经清楚但改法要设计的 bug 修复、常规重构、补测试 |
-| 3 级 `complex` | 满足任意一条：根因不明、需要排查；出错了测试不容易发现，后果又重；要改模块之间的接口或约定；性能、并发这类需要反复权衡和验证的 | 根因不明的 bug、金额和计费计算、数据迁移、权限判断、跨模块的接口改动、性能优化、并发 |
-
-**0 级要从严**：不要因为嫌派活麻烦，把 1 级的活算成 0 级。用户把 `simple` 配给协作方，就是希望小活也派出去。拿不准时按 1 级。
-
-**审查**（看被审对象的风险；改动是协作方做的还是 Claude 自己做的都一样）
-| 等级 | 标准 |
-|---|---|
-| 0 级 | 小改动、文档、注释、样式、文案、纯配置；已经实际运行验证过的一次性脚本或原型；低风险、有测试覆盖的改动；错了代价小的研究结论。Claude 的验收就够了，不请外部审查 |
-| 1 级 `simple` | 改动量大但很机械，比如批量改名和替换、目录迁移 |
-| 2 级 `normal` | 代码改动较大（约 300 行或 5 个文件以上）的一般功能和修复；Claude 自己做的 3 级执行任务（包括配置里那一级交给 Claude 的情况）；错了代价不小的研究结论的证据审查 |
-| 3 级 `complex` | 改变了高风险行为，或者排除不了对它的影响：金额和计费、数据删除和迁移、并发、鉴权和安全、对外不可撤回的操作；用于这类决定的研究结论的证据审查 |
-
-同时符合几级时取最高的。审查只看被审材料本身，不继承执行的等级、作者和排查难度。设计评议只评讨论没定过的决定，看选错的代价（参照讨论的定级），视觉检查看交付物有多重要。
-
-## 硬规则
-这些规则不论偏好文件怎么写都要守；脚本只拦得住其中一部分。
-- **R1 必选不能顶替**：必选方失败、额度用完或被取消时，这件事算不完整，不拿其他候选顶替，如实告诉用户。
-- **R2 材料外发**：偏好文件或项目不让把材料发给某一家时，不挑它；API 协作方会收到附带的文件内容。
-- **R3 只读**：讨论和审查不许改项目文件。
-- **R4 两项确认**：讨论和审查的 2、3 级给席位带角色时，启动前弹窗让用户确认分配（`references/roles.md`）；每个新的图形交付物开工前，弹窗让用户选图像路线，定稿图等用户认可后再取件（`references/image.md`）。开始前节点管不到这两项，偏好文件也改不了；只有 `dispatch.confirm.roles`、`dispatch.confirm.image` 为 `"auto"` 时，那一项改为在回复正文写明后直接做，仍要停下来问的情况见那两个文件。和其他确认同时要弹时合成一次。
-- **R5 席位和 Claude Code 席**：讨论和审查的外部席位数按配置的 `seats`，审查要不要补漏席按 `gap`；配置里按场景配了的格子，场景按偏好里的场景路由选，偏好没写到的情况用 `default`，`--scene-why` 写明依据哪一条，选的场景决定了候选和必选是谁。Claude Code 先把自己的报告用 `submit` 登记，再启动外部席，登记之前不读任何参与方的结果。
-- **R6 派出时告诉用户**：按下面"派出时"写明模型、推理强度和看板链接，写在回复正文里。
-- **R7 实际运行验收**：执行的交付在最终版本上实际跑一次全量测试、构建或脚本，不采信协作方自己说"通过了"。动画和图形交付前还要自己截图（`assets capture`，做法见 `references/image-assets.md` 第六节第 8 步），动画用 `assets playback` 跑一圈播放，把播放文件给用户看（`references/image.md` 第 10 条）。
-- **R8 先核实再采信**：参与方对代码的说法、讨论观点、审查发现，都对照原文核实后才采信；最终裁决由 Claude Code 负责，按证据决定，不按多数票、不因为谁坚持就让步。
-- **R9 不完整就照实说**：`incomplete`、失败、没验证、补漏席没跑完、审查结果 `stale`、某一方越界写入，都告诉用户，不说成已完成。
-- **R10 只经脚本调用协作方**：测试、验收、试跑、一次性问答也一样，只读问答用 `discuss`；钩子会拦下直接用 `codex exec`、`codex review`、`opencode run` 或 pi、agy、CodeBuddy 跑模型的命令。Codex 报沙箱错误时停下，按 `references/recovery.md` 处理，不自己绕开。
-
-## 每一步之前先读
-| 什么时候 | 先读 |
-|---|---|
-| 讨论定到 1 级以上，或用户要求讨论；写议题之前 | `references/discuss.md` |
-| 执行定到 1 级以上，写任务说明或拆工作包之前 | `references/run.md`；研究类任务另读 `references/research.md` |
-| 审查定到 1 级以上，或用户要求审查；建计划之前 | `references/review.md` |
-| 讨论、审查要启动外部席，或执行这一格有几个候选、有必选时；挑席位之前 | `references/seats.md` |
-| 选了角色模式，或审查席要带检查视角时 | `references/roles.md`（模型档位见 `references/model-tiers.md`） |
-| 认出图形工作，弹路线窗之前 | `references/image.md` |
-| 收到执行或图像任务的结果，开始验收时 | `references/acceptance.md` |
-| 协作方提问，任务没有正常结束（卡死、中断、额度用完、沙箱报错），要续接，或讨论审查里有 API 参与方 | `references/recovery.md` |
-| 网页看板关着、要开终端实时查看，或者用户问看板、要回放时 | `references/watch.md` |
-| 查某个命令的完整参数、结果字段 | `references/cli.md` 对应的一节 |
-| 用户问到或要改配置，脚本输出配置迁移提示时 | `references/config.md` |
-
-## 派出时（每次都做）
-- 任务说明、议题写成 UTF-8 文件（有 scratchpad 目录就放在那里），派发命令在后台运行（Bash 的 `run_in_background`），跑完会自动通知，不要轮询。启动后读一次后台输出文件的开头三行（开工行、看板地址、现成的"已派出"句子，还没写出来就隔几秒再读一次），这不算轮询；之后等完成通知。同时派出的几席放在同一条消息里。
-- **在回复正文里告诉用户用的是哪个模型、推理强度多少**，以脚本启动时输出的第一行为准（"<模式> started · <模型> <推理强度> · <接入方式> · <等级> · run dir …"），不要凭配置推断；第一行末尾写"model from Codex config"时照实说明。多方时逐个写出，再用一句话说选了谁、为什么、没选谁。
-- 网页看板开着时，第一行后面是 `foreman: web board <url>` 和一行现成的句子"已派出：gpt-6-astra low · Codex CLI，等级 simple · [网页看板](<url>)"：每次派出（包括完成通知唤醒后接着派的、返工续接的、讨论下一轮的）都把这句话作为正文写出来，再调用下一个工具；几席一起派出的合成一句，链接写一次。写在思考里用户看不到，钩子显示的链接被桌面版折在工具调用里，都不能代替。
-- **还有任务在跑时，每一轮结束的回复正文最后单独写一行 `[网页看板](<url>)`**，派出的那一轮、唤醒后汇报进展、回答别的问题时都写：前面的文字和更新任务面板的工具调用在同一条消息里时可能不进对话记录，结束时的检查会再拦一次。地址在结果和 `status` 输出的 `board_url` 里；都没有时运行 `node "<脚本路径>" board` 拿（`references/watch.md`）。
-- 网页看板关着时，启动后下一步立即按 `references/watch.md` 打开终端实时查看（`dispatch.watch.terminal` 为 `false` 时不开）。
-- 多个任务可以并行，但写入范围不能重叠；**协作方正在改的文件，Claude 不碰。**
-
-## 向用户汇报
-- 哪些部分是协作方做的：附 run_id，以及每次调用的协作方、模型和推理强度（以结果里的 `agent`、`model_shown` 和 `effort` 为准）；图像任务再写上路线和格子。网页看板开着时最后一行写 `[网页看板](<url>)`。
-- 每次调用的用量：输入和缓存比例、输出（`usage_scope` 为 `session_total` 时注明是会话累计）。费用看 `cost_usd`，按模型官方 API 价格算，写成"费用 $0.12（按官方 API 价格）"；`cost_source` 为 `unknown` 时不写费用，合计里注明有几个没算进去。这个数和实际扣费不一定相同，用来比较各模型的花费。
-- 各阶段定的级，0 级的写明是 Claude 自己处理的；有讨论的附上决策记录（格式见 `references/discuss.md`）。
-- Claude 验收了什么、怎么验证的；有没有请人审查、结果怎样；遗留问题。
-
-## 调用方式
-唯一入口是本 skill 目录下的 `scripts/cli.mjs`（下面写成 `<脚本路径>`）。调用脚本时 `--level` 只认 `simple`、`normal`、`complex`，派出和续接都必须显式写（计划里的席位从计划取，图像任务不写）；`--effort` 只换推理强度，不能代替 `--level`。常用命令：
-
-```bash
-node "<脚本路径>" config --cwd "<项目目录>"
-node "<脚本路径>" plan   --cwd "<项目目录>" --module <discuss|run|review|image> --cell <等级或格子> --group <组名> --seat "<代号>[=<角色名>]" … --why "<理由>"
-node "<脚本路径>" submit --plan <plan_id> --report "<报告.json>" --model <当前模型 ID> [--author]
-node "<脚本路径>" run|discuss|review|image --plan <plan_id> --seat <序号> --brief "<说明.md>" --title "<短标题>" [--scope "<路径>"]
-node "<脚本路径>" run    --cwd "<项目目录>" --brief "<任务说明.md>" --title "<短标题>" --level <等级> [--agent <协作方>]
-node "<脚本路径>" resume --run <run_id> --brief "<说明.md>" --level <等级> --reason <rework|answer|recover>
-node "<脚本路径>" status --run <run_id> | --plan <plan_id>
-node "<脚本路径>" judge  --run <run_id> --accept "<编号,…>" --partial "<编号,…>" --reject "<编号,…>" [--same "<编号>=<run_id>:<编号>"]
-```
-
-`plan` 和 `submit` 的输出会给出接下来每一席的完整命令。其余命令（`check`、`tiers`、`stats` 等）和每个参数的写法见 `references/cli.md`，`assets` 见 `references/assets-cli.md`，也可以运行 `node "<脚本路径>" <命令> --help`。
+Until you have read it, these always hold:
+- Agents (Codex, opencode, pi, agy, CodeBuddy, API models) are called only through the script `${CLAUDE_PLUGIN_ROOT}/skills/dispatch/scripts/cli.mjs`, never directly.
+- Discussions and reviews never change project files.
+- Whether to ask the user before starting or adopting comes from `effective.dispatch.confirm` in the `config` output.
+- Verify what other models report before relying on it; incomplete or failed work is reported as such.

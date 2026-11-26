@@ -1,9 +1,9 @@
 'use strict';
-// 页面上给人看的文字，中英两份。语言跟插件走：服务返回页面时按插件的 language.json 写进 window.__LANG__，默认中文。
+// 服务返回页面时按用户设置写入 window.__LANG__，构建页面默认英文。
 // 模型名、文件路径、任务标题这些数据原样显示，不翻译。
 
-const LANG = window.__LANG__ === 'en' ? 'en' : 'zh';
-// 审查补漏席在计划里的角色名：中文插件写"补漏"，英文插件写"gap"
+const LANG = window.__LANG__ === 'zh' ? 'zh' : 'en';
+// 审查补漏席在计划里的角色名：中文写"补漏"，英文写"gap"。
 const GAP_ROLE = /^(补漏|gap)$/i;
 
 const TEXTS = {
@@ -66,9 +66,9 @@ const TEXTS = {
     replayLive: 'Replay is a debugging tool; this page shows live data. To replay, run board --replay <conversation, run or group>',
     focusMissing: "The conversation this link points to isn't on the current map (outside the time window or the display limit), so the page can't fly into it",
     legacyNotFound: (kind, value) => `No records were found for the ${kind === 'run' ? 'run' : 'group'} in this link: ${value}`,
-    serverLost: "Lost the connection to the board server; it may have exited. It starts again at the same address with the next handoff, and this page reconnects by itself. To see it sooner, or if it doesn't reconnect, run /foreman-en:watch in Claude Code, which restarts the board and gives the link",
-    streamStuck: "Can't reach the board service: too many board tabs may be open in this browser (close a few, then reload this page), or the board service may have exited (run /foreman-en:watch in Claude Code, or ask it for the board link again)",
-    boardGone: "The board server has exited. It starts again at the same address with the next handoff, and this page reconnects by itself. To see it sooner, or if it doesn't reconnect, run /foreman-en:watch in Claude Code, which restarts the board and gives the link",
+    serverLost: "Lost the connection to the board server; it may have exited. It starts again at the same address with the next handoff, and this page reconnects by itself. To see it sooner, or if it doesn't reconnect, run /foreman:watch in Claude Code, which restarts the board and gives the link",
+    streamStuck: "Can't reach the board service: too many board tabs may be open in this browser (close a few, then reload this page), or the board service may have exited (run /foreman:watch in Claude Code, or ask it for the board link again)",
+    boardGone: "The board server has exited. It starts again at the same address with the next handoff, and this page reconnects by itself. To see it sooner, or if it doesn't reconnect, run /foreman:watch in Claude Code, which restarts the board and gives the link",
     plan: (module, cell, seats) => `dispatch plan · ${module} ${cell} · ${seats} ${seats === 1 ? 'seat' : 'seats'}`,
     gateWaiting: 'external seats wait · Claude Code seat reports first',
     gateOpen: 'gate open',
@@ -101,11 +101,11 @@ const TEXTS = {
   },
 };
 const TEXT = TEXTS[LANG];
-// 状态词和终端实时查看、status 里的一样，中英两个插件都用英文（和单对话用量表的状态列一致）
+// 状态词和终端实时查看、status 里的一样，固定用英文（和单对话用量表的状态列一致）。
 TEXT.states = { waiting: 'waiting for you', dispatching: 'dispatching', thinking: 'thinking', idle: 'idle' };
 TEXT.asking = (header) => `waiting for you · ${header}`;
 
-// shell.html 里写死的中文（提示、按钮、无障碍标签）在英文插件里换掉
+// 英文页面换掉 shell.html 的中文提示、按钮和无障碍标签。
 if (LANG !== 'zh') {
   document.documentElement.lang = 'en';
   const s = TEXT.shell, set = (sel, attr, value) => { const el = document.querySelector(sel); if (el) { if (attr) el.setAttribute(attr, value); else el.textContent = value; } };

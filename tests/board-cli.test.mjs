@@ -40,7 +40,7 @@ test('board 后台启动后可复用，支持当前对话与显式对话，并�
     const first = output(await h.bridge(['board'], noSession));
     assert.equal(first.enabled, true);
     assert.equal(first.started, true);
-    assert.match(first.url, /^http:\/\/127\.0\.0\.1:\d+\/[a-f0-9]{32}\/\?level=all&lang=zh$/);
+    assert.match(first.url, /^http:\/\/127\.0\.0\.1:\d+\/[a-f0-9]{32}\/\?level=all$/);
     const lock = json(lockFile);
     assert.equal(lock.v, 1);
     assert.equal(lock.build, buildId(path.join(ROOT, 'foreman/skills/dispatch/scripts/board')));
@@ -58,16 +58,12 @@ test('board 后台启动后可复用，支持当前对话与显式对话，并�
     const encoded = output(await h.bridge(['board'], { env: { CLAUDE_CODE_SESSION_ID: 'session with/slash' } }));
     assert.equal(encoded.url, first.url + '&s=session%20with%2Fslash');
     const english = output(await h.bridge(['board'], { env: { FOREMAN_LANG: 'en', CLAUDE_CODE_SESSION_ID: '' } }));
-    assert.deepEqual(english, { enabled: true, url: first.url.replace('&lang=zh', '&lang=en'), started: false });
+    assert.deepEqual(english, { enabled: true, url: first.url, started: false });
     assert.deepEqual(json(lockFile), lock);
-    for (const [lang, htmlLang] of [['en', 'en'], ['zh', 'zh-CN'], ['invalid', 'zh-CN']]) {
-      const url = new URL(first.url);
-      url.search = `?lang=${lang}`;
-      const html = await (await fetch(url)).text();
-      assert.ok(html.includes(`<html lang="${htmlLang}">`));
-      assert.ok(html.includes(`window.__LANG__ = '${htmlLang === 'en' ? 'en' : 'zh'}';`));
-      assert.ok(html.includes("window.__BOARD_MODE__ = 'live';"));
-    }
+    const html = await (await fetch(first.url)).text();
+    assert.ok(html.includes('<html lang="zh-CN">'));
+    assert.ok(html.includes("window.__LANG__ = 'zh';"));
+    assert.ok(html.includes("window.__BOARD_MODE__ = 'live';"));
   } finally {
     if (fs.existsSync(lockFile)) {
       const lock = json(lockFile);
@@ -98,7 +94,9 @@ test('board --replay 每次启动独立服务，透传速度，报告对话数�
       assert.equal(result.enabled, true); assert.equal(result.started, true);
       assert.deepEqual(result.replay, { target, sessions });
       const query = new URL(result.url).searchParams;
-      assert.equal(query.get('level'), 'all'); assert.equal(query.get('replay'), 'all'); assert.equal(query.get('lang'), lang);
+      assert.equal(query.get('level'), 'all'); assert.equal(query.get('replay'), 'all'); assert.equal(query.has('lang'), false);
+      const page = await (await fetch(result.url)).text();
+      assert.ok(page.includes(`window.__LANG__ = '${lang}';`));
       assert.equal(query.get('s'), sessions === 1 ? 'picked' : null);
       assert.equal(query.get('speed'), '2'); assert.equal(query.get('maxgap'), maxgap);
       if (target === 'both') assert.equal((await (await fetch(new URL('sessions?replay=all', result.url))).json()).sessions.length, 1);

@@ -1,7 +1,82 @@
 // 脚本里所有给人看的文字：终端提示、报错，以及附加给 Codex 的固定约束。
-// 中英两个插件共用这份文件，由同目录的 language.json 决定用哪种语言。
+// 文案由 language.mjs 解析出的用户语言选择。
+
+// 终端实时查看、status 和开工行固定使用英文，两套文案共用这些字段。
+const fixedEnglish = {
+  startedImage: (mode, who, cell, mark, dir) => `${mode} started · ${who} · ${cell} · route ${mark} · run dir ${dir}`,
+  statusRoute: (mark) => `[route ${mark}] `,
+  stepImageViewed: (file) => `Just opened image ${file}, looking at it`,
+  watchStale: 'material changed during the review (stale)',
+  watchPlanStale: (list) => `material changed during the review (stale): ${list}`,
+  stepApiWaiting: 'Request sent, waiting for a reply',
+  stepApiThinking: (n) => `Thinking (${Number(n).toLocaleString('en-US')} characters so far)`,
+  stepApiAnswering: (n) => `Writing the answer (${Number(n).toLocaleString('en-US')} characters so far)`,
+  retryReasons: { network: 'Connection dropped', rate_limit: 'Rate limited', server: 'Server error', stall: 'No data for too long', response_format: "The API doesn't accept response_format", busy: 'Service busy; dropped after queuing too long' },
+  stepApiRetry: (reason) => `${fixedEnglish.retryReasons[reason] ?? `Request failed (${reason})`}, retrying shortly`,
+  stepApiRepair: 'Report not in the required format, asking for a fix',
+  stepApiQueued: 'Service busy; the request is queued',
+  apiPhases: { thinking: 'thinking', answering: 'writing the answer', queued: 'queued' },
+  statusRound: (n) => `[round ${n}] `,
+  statusGroup: (group) => `[group ${group}] `,
+  groupSummary: (total, running, ok, failed, blocked = 0, resumed = 0, submitted = 0, partial = 0) => `${total} runs: ${fixedEnglish.dots([`${running} running`, `${ok} done`, submitted && `${submitted} submitted`, resumed && `${resumed} resumed`, blocked && `${blocked} with questions`, partial && `${partial} partly done`, `${failed} failed`])}`,
+  started: (mode, who, level, dir) =>
+    `${mode} started · ${who} · ${level ?? 'effort set directly'} · run dir ${dir}`,
+  boardLine: (url) => `web board ${url}`,
+  statusUnreadable: (n) => `${n === 1 ? "1 more run isn't" : `${n} more runs aren't`} listed: couldn't read ${n === 1 ? 'its' : 'their'} meta.json. Another program may be holding it open (backup or sync software, for example), or it was being rewritten; run status again in a moment`,
+  noEvents: 'No events yet',
+  stepCommand: (cmd) => `Running: ${cmd}`,
+  stepSaid: (text) => `Just said: ${text}`,
+  stepFileChanged: 'Just changed files, deciding what to do next',
+  stepImageGenerated: 'Just generated an image, deciding what to do next',
+  stepCommandDone: 'Command just finished, deciding what to do next',
+  stepReadDone: 'Just read a file, deciding what to do next',
+  stepSearchDone: 'Just searched, deciding what to do next',
+  stepLastEvent: (ev) => `Last event: ${ev}`,
+  dots: (parts) => parts.filter(Boolean).join(' · '),
+  statusActivity: (min, step) => `last activity ${min} min ago · ${step}`,
+  tokenCount: (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(2)}B` : n >= 1e4 ? Math.round(n / 1e3) >= 1000 ? `${(n / 1e6).toFixed(1)}M` : `${Math.round(n / 1e3)}k` : Number(n).toLocaleString('en-US')),
+  lastRequestNow: (last, fmt) => `last request ${fmt(last.tokens)} / window ${fmt(last.window)}`,
+  rateLimit: (r) => `Codex quota: ${r.used_percent}% of the ${r.window_minutes >= 1440 ? `${Math.round(r.window_minutes / 1440)}-day` : `${Math.round(r.window_minutes / 60)}-hour`} window used`,
+  statusNames: { running: 'running', done: 'done', submitted: 'submitted', completed: 'done', partial: 'partly done', blocked: 'questions returned', needs_input: 'waiting for an answer, stopped', failed: 'failed', stalled: 'stalled, stopped', timeout: 'timed out', quota_exhausted: 'out of quota', interrupted: 'interrupted', cancelled: 'stopped', no_result: 'no valid result', not_started: 'not started' },
+  statusName: (s) => fixedEnglish.statusNames[s] ?? s,
+  watchTokens: (u) => `tokens: in ${fixedEnglish.tokenCount(u.input_tokens)} (cached ${fixedEnglish.tokenCount(u.cached_input_tokens)}) · out ${fixedEnglish.tokenCount(u.output_tokens)}`,
+  watchToolFailed: (tail) => `failed${tail ? ` → ${tail}` : ''}`,
+  watchFinished: (status, duration, changed) => `${status} · took ${duration}${changed ? ` · ${changed}` : ''}`,
+  watchEnded: (status) => `Finished: ${fixedEnglish.statusName(status)}`,
+  stepSnapshot: 'Taking a snapshot of the working folder before starting',
+  liveCounts: ({ commands, reads, searches, files, plan }) => [commands && `commands ${commands}`, reads && `reads ${reads}`, searches && `searches ${searches}`, files && `changed files ${files}`, plan && `plan ${plan}`].filter(Boolean),
+  watchApiLive: (answering, time, n) => `${answering ? fixedEnglish.apiPhases.answering : fixedEnglish.apiPhases.thinking} ${time} · ${n} characters so far`,
+  watchReplay: (command) => `replay: ${command}`,
+  planStates: { complete: 'complete', pending: 'in progress', incomplete: 'incomplete' },
+  watchPlanState: (id, state, detail) => `Plan ${id}: ${fixedEnglish.planStates[state]}${detail ? `; ${detail}` : ''}`,
+  watchPlanMissing: (list) => `missing required: ${list}`,
+  watchPlanNotStarted: (list) => `required seats not started yet: ${list}`,
+  watchPlanSeat: (agent, seat, label) => `${agent} (seat ${seat}${label ? `, ${label}` : ''})`,
+  watchPlanNoResult: 'no valid result',
+};
 
 const zh = {
+  ...fixedEnglish,
+  languageSource: (source, detail) => ({ env: `环境变量 ${detail}`, config: '用户配置里选的', models: '模型特长文档当初生成时的语言',
+    system: `系统语言 ${detail}`, default: '默认设置' })[source],
+  languageSetInvalid: (value) => `认不出语言 ${value}：可以写 en、zh-CN 或 auto。`,
+  reportLanguage: (locale, reason) => `语言：${locale === 'zh-CN' ? '中文' : '英文'}（${reason}）`,
+  warnInvalidLanguage: (file) => `用户配置 ${file} 里的 language 认不出来，按 auto（跟随系统）处理。用 /foreman:setup 重新选。`,
+  projectLanguageIgnored: (file) => `项目配置 ${file} 里的 language 不起作用：语言是用户设置，用 /foreman:setup 选。`,
+  sessionLanguage: (locale, reason) => `foreman 还没选过语言，现在按${reason}，用${locale === 'zh-CN' ? '中文' : '英文'}。用 /foreman:setup English 或 /foreman:setup 中文 选定后就不再提示。`,
+  sessionCompact: '上下文刚压缩过：之后要外发材料、派工、续接、采纳讨论或审查结果、验收之前，先重读这一阶段的正文和 references。',
+  warnLegacyPlugin: '旧插件 foreman-en 还启用着：中英两个插件已经合成一个 foreman，两个同时运行会重复提醒、重复拦截。请运行 /plugin uninstall foreman-en@claude-foreman 卸载它（桌面版"我的上传"里装的，到插件管理里删掉），再开一个新会话。',
+  warnLegacyCommands: (files) => `${files} 里还写着旧命令名 /foreman-en:...，这些命令已经不存在了。运行 rename-commands 看是哪几行，加 --write 会先备份再改成 /foreman:...。`,
+  renameCommandsNone: '偏好和模型特长文档里没有旧命令名。',
+  renameCommandsMatch: (file, lines) => `${file} · 第 ${lines.join('、')} 行`,
+  renameCommandsBackup: (file) => `已把旧命令名改成 /foreman:...，原文件备份在 ${file}。`,
+  handoffReportLanguage: '报告里的自然语言用任务说明（议题或审查说明）的语言写。说明另有要求时照说明。JSON 键、枚举值、路径和命令保持原样。',
+  focusFileRange: (from, to) => `（第 ${from}–${to} 行）`,
+  listMore: (n) => ` 等 ${n} 个`,
+  outsideCwdMore: (total, shown) => ` 等 ${total} 个`,
+  reviewMoreRanges: ' 等',
+  opencodeVariantAt: (variant, where) => `${variant}（${where}）`,
+  clauseSeparator: '；',
   gapReviewOnly: (key) => `${key}：只有审查有补漏席，这里不能写 gap`,
   configGapWritten: (file, bak) => `已在配置文件 ${file} 里写明审查每一级要不要补漏席（modules.default.review.gap：simple、normal 关，complex 开，和原来一样），以后直接改它；原文件备份在 ${bak}`,
   obsoleteProjects: (keys) => `用户配置里的 projects 已经不用了，这几项不再生效：${keys}。项目配置改写在各项目的 .claude/foreman.json 里，运行 /foreman:setup 可以帮你迁移`,
@@ -129,6 +204,7 @@ const zh = {
   reportWebOffLow: '未开启（内存偏低，建议保持关闭）',
   reportCodexSandbox: (name) => `Codex 沙箱（${name}）`,
   reportAgySandbox: (name) => `${name} 的 agy 沙箱不能用`,
+  reportAgySandboxWithFix: (name, fix) => `${zh.reportAgySandbox(name)}：${fix}`,
   fixAgySandboxLayout: '项目目录把主目录或 foreman 的状态目录整个包在里面，没法安全检测沙箱，所以 agy 在这里只读文件、不跑命令；在具体的项目目录里使用时会正常检测',
   fixAgySandboxStart: (error) => `agy 自己的沙箱起不来（${error}）。这不是网络问题，重测或换目录也一样；agy 只读文件、不跑命令，讨论和审查照常。agy 升级后会自动重测，这个结论也会在 24 小时后过期`,
   agyCacheStale: (file, error) => `没能更新 agy 沙箱缓存（${file}）：里面的旧结论是沙箱可用，这次要撤销它却写不进去，为了安全这次不用 agy。请确认这个文件可以写入，或者删掉它后重试：${error}`,
@@ -242,10 +318,10 @@ const zh = {
   planRolesFirst: '这份计划的席位带了角色：先按 references/roles.md 的"确认分配"弹窗请用户确认（开始前节点设成不问也要弹），确认后再往下做。',
   planRolesAuto: '这份计划的席位带了角色，用户配置了 dispatch.confirm.roles=auto：按 references/roles.md 的"确认分配"，在回复正文写出完整的分配表，说一句要调整随时说，然后直接往下做，不弹窗。',
   planGuidance: (module) => ({
-    discuss: '下一步：按 references/seats.md 的"Claude Code 席"写好自己的报告，用 submit 登记，再把各外部席放在同一条消息里后台启动；流程和决策记录见 references/discuss.md。派出后在正文写出模型、推理强度和看板链接（SKILL.md 的"派出时"）',
-    review: '下一步：按 references/seats.md 的"Claude Code 席"写好自己的问题清单，用 submit 登记，再后台启动各外部席（预留的补漏席等其余各席结束、去重后再启动）；结果回来后按 references/review.md 的"审查之后"核实。派出后在正文写出模型、推理强度和看板链接（SKILL.md 的"派出时"）',
-    run: '下一步：按 references/run.md 写好每一席的任务说明，放在同一条消息里后台启动；交回后按 references/acceptance.md 验收。派出后在正文写出模型、推理强度和看板链接（SKILL.md 的"派出时"）',
-    image: '下一步：按 references/image.md 写好任务说明再启动，交回后按它的"验收"一条验收。派出后在正文写出模型、推理强度和看板链接（SKILL.md 的"派出时"）',
+    discuss: '下一步：按 references/seats.md 的"Claude Code 席"写好自己的报告，用 submit 登记，再把各外部席放在同一条消息里后台启动；流程和决策记录见 references/discuss.md。派出后在正文写出模型、推理强度和看板链接（dispatch 正文的"派出时"）',
+    review: '下一步：按 references/seats.md 的"Claude Code 席"写好自己的问题清单，用 submit 登记，再后台启动各外部席（预留的补漏席等其余各席结束、去重后再启动）；结果回来后按 references/review.md 的"审查之后"核实。派出后在正文写出模型、推理强度和看板链接（dispatch 正文的"派出时"）',
+    run: '下一步：按 references/run.md 写好每一席的任务说明，放在同一条消息里后台启动；交回后按 references/acceptance.md 验收。派出后在正文写出模型、推理强度和看板链接（dispatch 正文的"派出时"）',
+    image: '下一步：按 references/image.md 写好任务说明再启动，交回后按它的"验收"一条验收。派出后在正文写出模型、推理强度和看板链接（dispatch 正文的"派出时"）',
   })[module],
   submitGuidance: (module, round) => `下一步：${round > 1 ? '只续接要进下一轮的席位（广度席默认不续接；它提出的关键观点还没解决、需要它回应时可以续接），' : `启动 commands 里的外部席${module === 'review' ? '（预留的补漏席除外：等其余各席结束、去重后，说明里加上去重后的问题清单再启动）' : ''}，`}放在同一条消息里后台启动，派出后在正文写出模型、推理强度和看板链接；结果回来后逐条核实，用 judge 记下每一席的去留（见 references/${module === 'review' ? 'review.md 的"审查之后"' : 'discuss.md 的"流程"'}）`,
   submitResumeNote: 'resumable 列出这份计划里能续接的每一席（commands 是对应的续接命令）。按 skill，广度席（中档、弱档的模型）默认只参加第 1 轮；它提出的关键观点还没解决、需要它回应质疑时也可以续接。只续接要进下一轮的那几席，不要照抄全部命令',
@@ -382,7 +458,7 @@ ${brief}`,
   tierLegacySource: (name, checked) => `${name} ${checked}（旧档位表，没有分数）`,
   warnUnpricedModels: (list) => `这些在用的模型不在价格表里，费用会显示为算不出：${list}`,
   warnUnratedModels: (list) => `这些在用的模型没有档位，挑席位时按未评级处理：${list}`,
-  usage: '用法：cli.mjs <run|discuss|resume|review|image|plan|submit|judge|stats|status|watch|board|config|confirm|layout|check|models|model-notes|agy-guard|tiers|await-busy|cancel|assets> [选项]，run 用 --level 选格子，可以加 [--agent <协作方>]；discuss / review 用 --plan <计划> --seat <序号> 启动计划里的一席，先用 submit 提交 Claude Code 席的报告；image 只能用 --plan <计划> --seat <序号> 启动，要带 --scope <输出目录>；check 支持 [--agent <协作方>]；discuss / resume 支持 [--file <路径[:起始行-结束行]>]...；run / resume / discuss / review 支持 [--track <路径>]...；run / resume / discuss 支持 [--group <组名>] [--scope <路径>]...；status 支持 [--group <组名>] 或 [--plan <计划>]，watch 支持 [--group <组名>]；board [--session <对话 id>] 打开网页看板（dispatch.watch.web 开启时）；每个子命令的完整参数用 cli.mjs <命令> --help（或 -h）查看',
+  usage: '用法：cli.mjs <run|discuss|resume|review|image|plan|submit|judge|stats|status|watch|board|config|confirm|layout|check|models|model-notes|language|rename-commands|agy-guard|tiers|await-busy|cancel|assets> [选项]，run 用 --level 选格子，可以加 [--agent <协作方>]；discuss / review 用 --plan <计划> --seat <序号> 启动计划里的一席，先用 submit 提交 Claude Code 席的报告；image 只能用 --plan <计划> --seat <序号> 启动，要带 --scope <输出目录>；check 支持 [--agent <协作方>]；discuss / resume 支持 [--file <路径[:起始行-结束行]>]...；run / resume / discuss / review 支持 [--track <路径>]...；run / resume / discuss 支持 [--group <组名>] [--scope <路径>]...；status 支持 [--group <组名>] 或 [--plan <计划>]，watch 支持 [--group <组名>]；board [--session <对话 id>] 打开网页看板（dispatch.watch.web 开启时）；每个子命令的完整参数用 cli.mjs <命令> --help（或 -h）查看',
   starterCreated: (file, parts) => `首次使用，已生成配置文件 ${file}：${parts}`,
   starterNoCodex: '没有检测到可用的 Codex，执行、审查和讨论暂时都由 Claude Code 自己做。',
   starterOpencode: (n) => `检测到 opencode（${n} 个可用模型），还没有加入。`,
@@ -393,6 +469,7 @@ ${brief}`,
   layoutMismatch: (file) => `改写后的 ${file} 读回来和原内容不一致，已经恢复原文件，没有改动它`,
   layoutNoConfig: (file) => `用户配置 ${file} 还不存在：先运行 config 生成，再改写法`,
   layoutWriteFailed: (file, error) => `改写 ${file} 时出错（${error}），已经恢复原文件，没有改动它`,
+  configWriteBlocked: (file, reason) => `写不了 ${file}（${reason}），文件没有改动。请看它是不是只读，或者正被别的程序占用。`,
   layoutRestoreFailed: (file, backup) => `改写 ${file} 时出错，写回原文也没成功，这个文件现在可能读不了：${backup ? `用备份 ${backup} 覆盖它` : '这次没有另做备份，用 setup 刚建的配置备份覆盖它'}`,
   confirmNoConfig: (file) => `用户配置 ${file} 还不存在：先运行 config 生成`,
   confirmBadPreset: (value) => `--preset 只能是 default、auto 或 ask，不能是 ${value}`,
@@ -540,7 +617,7 @@ ${brief}`,
 - 觉得问题本身问错了、或者某条约束该改，直接说出来，写进 critiques（target 写"议题本身"或那条约束）。
 - 结论先行，用直白的话，像跟同事当面讲清楚一样，不要堆砌术语和套话。理由和成立的条件要写完整，复杂的方案可以展开写，不要为了简短删掉推理。
 - 每个观点都要有依据：材料里的代码位置、数据或清楚的推理。拿不准的明确标出来。
-- 用议题的语言回答。
+- ${zh.handoffReportLanguage}
 - 只输出一个 JSON 对象，符合下面的 JSON schema。不要输出 JSON 以外的文字，也不要用代码块包起来。
 
 JSON schema：
@@ -566,7 +643,7 @@ ${web === 'read'
 ${web
     ? '- 每个观点都要有依据：代码位置（文件路径和行号）、数据、网页链接或清楚的推理；从网上查到的说法要附上链接。拿不准的明确标出来；没看过的代码不要假装看过。'
     : '- 每个观点都要有依据：代码位置（文件路径和行号）、数据或清楚的推理。拿不准的明确标出来；没看过的代码不要假装看过。'}
-- 用议题的语言回答。
+- ${zh.handoffReportLanguage}
 - 最后只输出一个 JSON 对象，符合下面的 JSON schema。不要输出 JSON 以外的文字，也不要用代码块包起来。
 
 JSON schema：
@@ -578,6 +655,7 @@ ${schema}`,
     ? '你没有运行命令的工具：不要尝试运行测试或脚本。完成标准里要求运行的命令，在报告的 verification 里写明"未运行，由调度方运行"。'
     : `你可以运行命令，但命令以用户的账户权限运行：只在项目目录里做事；任务说明没有允许的，不要碰项目以外的文件，${web && access === 'shell' ? '不要下载或安装软件和依赖。' : '不要联网下载或安装东西。'}`}
 - 运行期间没有人能回答你：不要提问后等待，问题写进报告的 decision_requests。
+- ${zh.handoffReportLanguage}
 - 最后只输出一个 JSON 对象，符合下面的 JSON schema。不要输出 JSON 以外的文字，也不要用代码块包起来。
 
 JSON schema：
@@ -670,6 +748,8 @@ ${schema}`,
     check: '用法：cli.mjs check [--agent <协作方>] [--cwd <项目目录>] [--format json|md] [--reprobe] [--keep-backup <文件>]\n检查 Node.js、Git 和每个协作方能不能用，不通过的写明修法。opencode、pi 和 API 协作方各发一个很小的真实请求，按量付费的会产生一点费用；agy 发一个要读一次文件的请求（约 1–2 万输入 token，用 agy 的订阅额度；Windows 以外的系统第一次还要跑一次沙箱探针）。\n  --reprobe        重新检测 agy 沙箱（删掉本机缓存的结论；Windows 上不检测，这一项不起作用）\n  --keep-backup    同 config',
     models: '用法：cli.mjs models [--format json|md]\n列出本机各工具自带的模型清单，并核对配置里的模型。',
     'model-notes': '用法：cli.mjs model-notes [--write] [--host-model <模型 ID>]\n查看模型特长文档 models.md（和用户配置在同一个目录）的状态，输出 JSON。\n  --write          文件不存在就新建；已存在只在末尾给缺少的模型补一节，不改原有内容\n  --host-model     Claude Code 自己的模型 ID，也算作在用的模型',
+    language: '用法：cli.mjs language [--json]\n       cli.mjs language --set <en|zh-CN|auto> [--no-backup] [--json]\n查看或设置 foreman 的语言。不带 --set 时输出当前生效的语言、依据和说明正文所在的目录。\n  --set <值>       写进用户配置顶层的 language：en、zh-CN 或 auto（跟随系统），也认 English、中文 这类写法。先加锁、备份，只改这一项，写完读回核对；还没有配置文件时先生成完整的首次配置\n  --no-backup      写入前不备份\n  --json           输出 JSON（带 --set 时多一个 backup 字段：备份路径，没备份时为 null）',
+    'rename-commands': '用法：cli.mjs rename-commands [--cwd <项目目录>] [--write]\n找出用户偏好、模型特长文档和项目偏好里的旧命令名（/foreman-en:… 和 foreman-en:dispatch），列出文件和行号。\n  --cwd <目录>     项目偏好所在的项目，默认当前目录\n  --write          每个文件先备份成 <文件>.setup-<时间>.bak，再改成 /foreman:…',
     tiers: '用法：cli.mjs tiers [--model <名字>]... [--all] [--cwd <项目目录>] [--format json|md]\n列出模型的档位、综合分和长短处（只作挑席位的先验，用户偏好优先）。不带参数时列出当前配置在用的模型。',
     'await-busy': '用法：cli.mjs await-busy (--group <组名> | --run <run_id>) [--after <分钟>]\n有 API 参与方排队超过 --after 分钟（默认 dispatch.busy_ask_min）或者全部结束时退出，列出排队的参与方。',
   },
@@ -793,6 +873,7 @@ ${schema}`,
 - 命名、注释和提示文字以任务说明为准，给了原文就照用。没有指定的：命名沿用项目现有风格，起直白、能看出用途的名字；注释只在不显而易见的地方用一句简短的话说明"为什么"，不要长篇解释，也不要逐行注释。
 - 不执行 git commit / git push / git reset --hard 或任何改写历史的操作；不删除范围外的文件；不读取或修改密钥、凭据、.env 等敏感文件。
 - 不安装全局依赖，不改系统配置；项目内确需新增依赖时在报告里说明。
+- ${zh.handoffReportLanguage}
 - 完成后按给定的 JSON schema 输出最终报告，如实填写：没做到或没验证的写进 open_issues，不要粉饰。`,
   resumeFooter: `---
 （调度方提示：前面的固定约束仍然有效。完成后同样按 JSON schema 输出最终报告。）`,
@@ -808,6 +889,7 @@ ${web
 ${web
     ? '- 每个观点都要有依据：代码位置、数据、网页链接或清楚的推理；从网上查到的说法要附上链接。拿不准的明确标出来。'
     : '- 每个观点都要有依据：代码位置、数据或清楚的推理。拿不准的明确标出来。'}
+- ${zh.handoffReportLanguage}
 - 最后按给定的 JSON schema 输出。`,
   discussResumeFooter: `---
 （调度方提示：前面的讨论规则仍然有效：只读、不迎合、说人话、有依据，运行中没人回答。最后同样按 JSON schema 输出。）`,
@@ -826,6 +908,7 @@ ${web
 - 每个问题写清：位置（文件:行号，或材料里的位置）、问题、触发场景（什么输入或状态会出错）、证据和修复建议，按严重程度从高到低排列，编号 F1、F2……
 - 没发现问题时 findings 留空、verdict 写 no_issues，不要凑数；没审完时 verdict 写 incomplete。coverage 写明检查了哪些、没覆盖哪些，拿不准或没能验证的写进 unverified。
 - 运行期间没有人能回答你：不要提问后等待。
+- ${zh.handoffReportLanguage}
 - 最后按给定的 JSON schema 输出。`,
   reviewTargetChoices: (list) => `--target 只能是 ${list}`,
   reviewTargetNeedsFile: (target) => `--target ${target} 要用 --file 写明审查哪些文件（可以给多次）`,
@@ -856,7 +939,7 @@ ${schema}`,
 - 材料可能没有问题，只报能定位到证据的问题。${zh.reviewKinds[target] ?? zh.reviewKinds.diff}
 - 每个问题写清：位置、问题、触发场景（什么输入或状态会出错）、证据和修复建议，按严重程度从高到低排列，编号 F1、F2……
 - 没发现问题时 findings 留空、verdict 写 no_issues，不要凑数；没审完时 verdict 写 incomplete。拿不准或没能验证的写进 unverified。
-- 用审查说明的语言回答，用短句和直白的话。
+- ${zh.handoffReportLanguage} 用短句和直白的话。
 - 只输出一个 JSON 对象，符合下面的 JSON schema。不要输出 JSON 以外的文字，也不要用代码块包起来。
 
 JSON schema：
@@ -884,7 +967,7 @@ ${schema}`,
   reviewPromptGit: (cwd, scope) => `请审查 ${cwd} 中${scope}。`,
   reviewPromptPlain: (cwd) => `请审查以下内容（工作目录：${cwd}）：`,
   // ---------- status 和 watch ----------
-  // 实时查看、status 和开工那一行的显示文字，中英两个插件都用 en 里那一套（format.mjs 的 D），这里不再重复；
+  // 实时查看、status 和开工那一行的显示文字，两种语言都用 en 里那一套（format.mjs 的 D），这里不再重复；
   // 下面是报错、提醒和启动动画用的。
   modeNames: { run: '执行', resume: '续接', discuss: '讨论', review: '审查', image: '图像' },
   boardHandoff: (mode, who, level, url) => `告诉用户（写进回复正文；几个任务一起派出时合成一句，链接写一次）：${mode === 'resume' ? '已续接' : '已派出'}：${who}${level ? `，等级 ${level}` : ''} · [网页看板](${url})`,
@@ -943,9 +1026,30 @@ ${schema}`,
 };
 
 const en = {
+  ...fixedEnglish,
+  languageSource: (source, detail) => ({ env: `the ${detail} environment variable`, config: 'chosen in your config', models: 'the language your model notes were created in',
+    system: `your system language, ${detail}`, default: 'the default' })[source],
+  languageSetInvalid: (value) => `Unknown language ${value}: use en, zh-CN or auto.`,
+  reportLanguage: (locale, reason) => `Language: ${locale === 'zh-CN' ? 'Chinese' : 'English'} (${reason})`,
+  warnInvalidLanguage: (file) => `The language in your config ${file} isn't one foreman knows, so it follows the system (auto). Choose again with /foreman:setup.`,
+  projectLanguageIgnored: (file) => `language in the project config ${file} has no effect: the language is a user setting; choose it with /foreman:setup.`,
+  sessionLanguage: (locale, reason) => `foreman has no language chosen yet, so it is using ${locale === 'zh-CN' ? 'Chinese' : 'English'} (going by ${reason}). Choose one with /foreman:setup English or /foreman:setup 中文 and this notice stops.`,
+  sessionCompact: 'The context was just compacted: before you next send material out, hand off work, resume a run, act on discussion or review results, or accept work, read the instructions and the reference for that stage again.',
+  warnLegacyPlugin: 'The old foreman-en plugin is still enabled. The English and Chinese plugins are now one plugin, foreman, and with both running every reminder and block happens twice. Run /plugin uninstall foreman-en@claude-foreman (or, if it came from "My uploads" in the desktop app, remove it there) and start a new session.',
+  warnLegacyCommands: (files) => `Old command names (/foreman-en:...) are still written in ${files}, and those commands no longer exist. Run rename-commands to see the lines; with --write it backs the files up and changes them to /foreman:....`,
+  renameCommandsNone: 'No old command names in the preferences or model notes.',
+  renameCommandsMatch: (file, lines) => `${file} · ${lines.length === 1 ? 'line' : 'lines'} ${lines.join(', ')}`,
+  renameCommandsBackup: (file) => `Changed the old command names to /foreman:...; the original is backed up at ${file}.`,
+  handoffReportLanguage: 'Write the natural-language parts of the report in the language of the brief (task brief, discussion topic or review brief), unless the brief asks for another language. Keep JSON keys, enum values, paths and commands as they are.',
+  focusFileRange: (from, to) => ` (lines ${from}–${to})`,
+  listMore: (n) => ` and ${n} more`,
+  outsideCwdMore: (total, shown) => ` and ${total - shown} more`,
+  reviewMoreRanges: ' and more',
+  opencodeVariantAt: (variant, where) => `${variant} (${where})`,
+  clauseSeparator: '; ',
   gapReviewOnly: (key) => `${key}: only reviews have a gap seat, so gap can't go here`,
   configGapWritten: (file, bak) => `Wrote whether each review level gets a gap seat into ${file} (modules.default.review.gap: off for simple and normal, on for complex, as before); change it there from now on. The original file is backed up at ${bak}`,
-  obsoleteProjects: (keys) => `projects in the user config is no longer used, so these entries have no effect: ${keys}. Put project settings in each project's .claude/foreman.json; /foreman-en:setup can move them for you`,
+  obsoleteProjects: (keys) => `projects in the user config is no longer used, so these entries have no effect: ${keys}. Put project settings in each project's .claude/foreman.json; /foreman:setup can move them for you`,
   projectConfigInvalid: (file, message) => `The project config ${file} has an error: ${message}`,
   scenesReadFailed: (file, error) => `Couldn't read the preference file ${file} (${error}), so its scene block is ignored this time`,
   scenesBlockInvalid: (file, reason) => `The scene block in ${file} is wrong: ${reason}`,
@@ -1070,6 +1174,7 @@ const en = {
   reportWebOffLow: 'off (low memory; better left off)',
   reportCodexSandbox: (name) => `Codex sandbox (${name})`,
   reportAgySandbox: (name) => `The agy sandbox for ${name} isn't usable`,
+  reportAgySandboxWithFix: (name, fix) => `${en.reportAgySandbox(name)}. ${fix}`,
   fixAgySandboxLayout: 'The project folder contains your home folder or the foreman state folder, so the sandbox cannot be tested safely and agy reads files only and runs no commands here; it is tested normally in a specific project folder',
   fixAgySandboxStart: (error) => `agy's own sandbox fails to start (${error}). This is not a network problem, and testing again or using another folder gives the same result; agy reads files only and runs no commands, and discussions and reviews still work. It is tested again automatically after agy updates, and this result expires after 24 hours`,
   agyCacheStale: (file, error) => `Could not update the agy sandbox cache (${file}): it still says the sandbox works, and that result could not be withdrawn, so agy is not used this time to stay safe. Make sure the file can be written, or delete it and try again: ${error}`,
@@ -1162,7 +1267,7 @@ const en = {
   reportNonChat: (n) => `${n} speech, embedding or other non-chat models not listed.`,
   reportCatalogError: (tool, error) => `${tool}: couldn't read the model list (${error})`,
   reportCatalogMissing: (tool) => `${tool}: not installed, so no model list`,
-  reportModelsNext: "If an opencode model you want isn't listed, run `opencode` in a terminal and sign in to that vendor with `/connect`; for pi, run `pi` and use `/login`. Then run `/foreman-en:setup` again.",
+  reportModelsNext: "If an opencode model you want isn't listed, run `opencode` in a terminal and sign in to that vendor with `/connect`; for pi, run `pi` and use `/login`. Then run `/foreman:setup` again.",
   reportObsoleteMaxSeats: '`dispatch.max_seats` is no longer used (each level\'s count comes from `seats`) and can be removed',
   reportObsoleteKeyEnv: (agent, name) => `${agent} sets both api_key and api_key_env; only api_key is used, so api_key_env (${name}) has no effect`,
   reportOldBackups: (dir, n, keys) => `${n} old config backup${n === 1 ? '' : 's'} in ${dir}${keys ? ', with API keys in plain text' : ''}`,
@@ -1183,10 +1288,10 @@ const en = {
   planRolesFirst: 'This plan\'s seats have roles: first have the user confirm the assignment in a pop-up, as "Confirming the assignment" in references/roles.md says (even when the start points are set not to ask), then go on. ',
   planRolesAuto: 'This plan\'s seats have roles and the user config sets dispatch.confirm.roles to auto: as "Confirming the assignment" in references/roles.md says, write the full assignment table in your reply, say the user can ask for changes at any time, and go on without a pop-up. ',
   planGuidance: (module) => ({
-    discuss: 'Next: write your own report as "The Claude Code seat" in references/seats.md says and register it with submit, then start the external seats in the background, all in one message; the process and the decision record are in references/discuss.md. After starting, write the model, effort and board link in the reply text ("When you hand off" in SKILL.md)',
-    review: 'Next: write your own list of issues as "The Claude Code seat" in references/seats.md says and register it with submit, then start the external seats in the background (a reserved gap seat starts only after the others finish and their findings are merged); when the results are back, check them as "After the review" in references/review.md says. After starting, write the model, effort and board link in the reply text ("When you hand off" in SKILL.md)',
-    run: 'Next: write the brief for each seat as references/run.md says and start them in the background in one message; check what comes back as references/acceptance.md says. After starting, write the model, effort and board link in the reply text ("When you hand off" in SKILL.md)',
-    image: 'Next: write the brief as references/image.md says, then start it, and check what comes back by its "Checking" item. After starting, write the model, effort and board link in the reply text ("When you hand off" in SKILL.md)',
+    discuss: 'Next: write your own report as "The Claude Code seat" in references/seats.md says and register it with submit, then start the external seats in the background, all in one message; the process and the decision record are in references/discuss.md. After starting, write the model, effort and board link in the reply text ("When you hand off" in the dispatch instructions)',
+    review: 'Next: write your own list of issues as "The Claude Code seat" in references/seats.md says and register it with submit, then start the external seats in the background (a reserved gap seat starts only after the others finish and their findings are merged); when the results are back, check them as "After the review" in references/review.md says. After starting, write the model, effort and board link in the reply text ("When you hand off" in the dispatch instructions)',
+    run: 'Next: write the brief for each seat as references/run.md says and start them in the background in one message; check what comes back as references/acceptance.md says. After starting, write the model, effort and board link in the reply text ("When you hand off" in the dispatch instructions)',
+    image: 'Next: write the brief as references/image.md says, then start it, and check what comes back by its "Checking" item. After starting, write the model, effort and board link in the reply text ("When you hand off" in the dispatch instructions)',
   })[module],
   submitGuidance: (module, round) => `Next: ${round > 1 ? "resume only the seats going on to the next round (breadth seats aren't resumed by default; resume one when a key point it raised is still open and needs its answer)" : `start the external seats in commands${module === 'review' ? ' (except a reserved gap seat: start it once the others finish and their findings are merged, with the merged list added to its brief)' : ''}`} in the background, all in one message, and write the model, effort and board link in the reply text; when the results are back, check each point and record every seat's verdicts with judge (see references/${module === 'review' ? 'review.md, "After the review"' : 'discuss.md, "The process"'})`,
   submitResumeNote: "resumable lists every seat of this plan that can be resumed (commands holds the matching resume commands). Per the skill, breadth seats (mid- and low-tier models) take part in round 1 by default; one can also be resumed when a key point it raised is still open and it needs to answer the challenges. Resume just the seats going on to the next round; don't run every command",
@@ -1196,7 +1301,7 @@ const en = {
   planRolesLevel1: 'Level 1 (simple) discussions and reviews take no roles: drop =<role> from --seat and drop --host-role; for role mode, level it 2 or 3 (references/roles.md).',
   hostSubmitted: (time, round) => `Claude Code · submitted ${time} (round ${round})`,
   hostNotSubmitted: "Claude Code seat hasn't submitted",
-  configModulesMigrated: (file, bak) => `Rewrote levels as modules in the config file ${file}: every cell keeps its agents, reasoning efforts and order, and single run and review entries became one-item lists. One behavior change: everyone listed at a discussion level used to take part; now they are candidates and Claude picks among them by its rules. To keep everyone taking part, add "required": true to those entries (/foreman-en:setup can mark them). The config has no image block yet (the generate and draw cells); run /foreman-en:setup to add it when you need it. levels is kept in the file as a one-line note, so an old version of the plugin stops with an error instead of quietly having Claude do everything. The original is backed up at ${bak}`,
+  configModulesMigrated: (file, bak) => `Rewrote levels as modules in the config file ${file}: every cell keeps its agents, reasoning efforts and order, and single run and review entries became one-item lists. One behavior change: everyone listed at a discussion level used to take part; now they are candidates and Claude picks among them by its rules. To keep everyone taking part, add "required": true to those entries (/foreman:setup can mark them). The config has no image block yet (the generate and draw cells); run /foreman:setup to add it when you need it. levels is kept in the file as a one-line note, so an old version of the plugin stops with an error instead of quietly having Claude do everything. The original is backed up at ${bak}`,
   levelsNote: 'Moved to modules (see modules below). If an error points here, the foreman plugin is an old version; please update it',
   configSeatsWriteFailed: (file, err) => `The config file ${file} doesn't list every seats level and couldn't be updated (${err}); using the defaults in memory for this run, the file is unchanged`,
   configLockTimeout: (lock, pid) => `gave up after waiting 10 seconds for the rewrite lock ${lock}${pid ? `, held by pid ${pid}` : ''}; once you're sure no foreman of any version is rewriting the config, delete that file and try again`,
@@ -1245,11 +1350,6 @@ const en = {
   drawStepImages: (mark) => `On route ${mark}, bitmaps only come from the generate step as a reference image, but this hand-drawing round generated images (generated_images)`,
   vectorEmbedsBitmap: (mark, files) => `Route ${mark} should deliver paths only, but these SVG files embed bitmaps (<image>): ${files}`,
   vectorCheckPartial: (mark) => `Part of the route ${mark} draw task's output is outside change tracking (no snapshot, or a --scope outside the working directory), so there only the SVG files listed in its tool events and report were checked for embedded bitmaps`,
-  startedImage: (mode, who, cell, mark, dir) => `${mode} started · ${who} · ${cell} · route ${mark} · run dir ${dir}`,
-  statusRoute: (mark) => `[route ${mark}] `,
-  stepImageViewed: (file) => `Just opened image ${file}, looking at it`,
-  watchStale: 'material changed during the review (stale)',
-  watchPlanStale: (list) => `material changed during the review (stale): ${list}`,
   watchPlanGap: (list) => `gap seat not finished: ${list}`,
   watchPlanGapNotStarted: 'not started',
   planModuleChoices: (list) => `--module must be one of ${list}`,
@@ -1303,9 +1403,9 @@ ${brief}`,
   warnUnusedAgent: (name) => `${name} isn't used in any cell`,
   dimNames: { agentic: 'Agentic', design: 'Design', coding: 'Coding', browser: 'Browser use', data: 'Data analysis', research: 'Research', reasoning: 'Reasoning' },
   tierNames: { strong: 'strong', mid: 'mid', weak: 'weak', unrated: 'unrated' },
-  modelsDocMissing: (file) => `There's no model notes file ${file} yet. The plugin no longer always keeps UI design and text people read with the host; this file and the run cells decide instead. Run /foreman-en:setup to create the default version and decide whether to add claude code to the run cells`,
+  modelsDocMissing: (file) => `There's no model notes file ${file} yet. The plugin no longer always keeps UI design and text people read with the host; this file and the run cells decide instead. Run /foreman:setup to create the default version and decide whether to add claude code to the run cells`,
   modelNotes: {
-    header: "# Model strengths and weaknesses\n\nThe host consults this file when picking agents, writing task briefs, accepting work, and weighing review and discussion points. Headings are model names: write part of a name to cover more versions (claude-opus fits every Opus version), or list several separated by commas; when several sections fit one model, all of them count, and where they disagree the more specific one wins. Edit it any time, in any form; lines marked \"plugin default\" are the plugin's own judgments, so rewrite or delete them where your experience differs. /foreman-en:setup only adds a section for models no heading fits yet and never changes what you wrote.",
+    header: "# Model strengths and weaknesses\n\nThe host consults this file when picking agents, writing task briefs, accepting work, and weighing review and discussion points. Headings are model names: write part of a name to cover more versions (claude-opus fits every Opus version), or list several separated by commas; when several sections fit one model, all of them count, and where they disagree the more specific one wins. Edit it any time, in any form; lines marked \"plugin default\" are the plugin's own judgments, so rewrite or delete them where your experience differs. /foreman:setup only adds a section for models no heading fits yet and never changes what you wrote.",
     heading: (id) => `## ${id}`,
     liveBench: (checked, tier, strong, weak) => `- LiveBench (${checked}): ${tier} tier${strong ? `; strong in ${strong}` : ''}${weak ? `; weak in ${weak}` : ''}`,
     notRated: '- LiveBench: not rated',
@@ -1326,17 +1426,18 @@ ${brief}`,
   tierLegacySource: (name, checked) => `${name} ${checked} (old tier table, no scores)`,
   warnUnpricedModels: (list) => `These models in use aren't in the price table, so their cost shows as unknown: ${list}`,
   warnUnratedModels: (list) => `These models in use have no tier, so they count as unrated when picking seats: ${list}`,
-  usage: 'Usage: cli.mjs <run|discuss|resume|review|image|plan|submit|judge|stats|status|watch|board|config|confirm|layout|check|models|model-notes|agy-guard|tiers|await-busy|cancel|assets> [options]; run picks a cell with --level and can add [--agent <agent>]; discuss / review start a seat with --plan <plan> --seat <n>, after submit records the Claude Code report; image only starts from --plan <plan> --seat <n> and needs --scope <output dir>; check supports [--agent <agent>]; discuss / resume support [--file <path[:start-end]>]...; run / resume / discuss / review support [--track <path>]...; run / resume / discuss support [--group <name>] [--scope <path>]...; status supports [--group <name>] or [--plan <plan>], watch supports [--group <name>]; board [--session <conversation id>] open the web board (when dispatch.watch.web is on); for the full options of a subcommand, run cli.mjs <command> --help (or -h)',
+  usage: 'Usage: cli.mjs <run|discuss|resume|review|image|plan|submit|judge|stats|status|watch|board|config|confirm|layout|check|models|model-notes|language|rename-commands|agy-guard|tiers|await-busy|cancel|assets> [options]; run picks a cell with --level and can add [--agent <agent>]; discuss / review start a seat with --plan <plan> --seat <n>, after submit records the Claude Code report; image only starts from --plan <plan> --seat <n> and needs --scope <output dir>; check supports [--agent <agent>]; discuss / resume support [--file <path[:start-end]>]...; run / resume / discuss / review support [--track <path>]...; run / resume / discuss support [--group <name>] [--scope <path>]...; status supports [--group <name>] or [--plan <plan>], watch supports [--group <name>]; board [--session <conversation id>] open the web board (when dispatch.watch.web is on); for the full options of a subcommand, run cli.mjs <command> --help (or -h)',
   starterCreated: (file, parts) => `First run: created config file ${file}. ${parts}`,
   starterNoCodex: 'No usable Codex found, so Claude Code does hands-on work, reviews and discussions itself for now. ',
   starterOpencode: (n) => `Found opencode (${n} models available), not added yet. `,
   starterPi: (n) => `Found pi (${n} models available), not added yet. `,
   starterCodebuddy: (n) => `Found CodeBuddy CLI (${n} models available), not added yet. `,
   starterApi: (names) => `Found API keys for ${names}; they're in the config but not in any discussion yet. `,
-  starterNext: 'Run /foreman-en:setup to check the setup and choose models.',
+  starterNext: 'Run /foreman:setup to check the setup and choose models.',
   layoutMismatch: (file) => `${file} read back differently after rewriting, so the original was restored and the file is unchanged`,
   layoutNoConfig: (file) => `The user config ${file} doesn't exist yet: run config to create it first, then change the layout`,
   layoutWriteFailed: (file, error) => `Rewriting ${file} failed (${error}), so the original was restored and the file is unchanged`,
+  configWriteBlocked: (file, reason) => `Couldn't write ${file} (${reason}), so the file is unchanged. Check whether it's read-only or open in another program.`,
   layoutRestoreFailed: (file, backup) => `Rewriting ${file} failed and writing the original back failed too, so the file may not load now: ${backup ? `copy the backup ${backup} over it` : 'no separate backup was made this time, so copy the config backup setup just made over it'}`,
   confirmNoConfig: (file) => `The user config ${file} doesn't exist yet: run config to create it first`,
   confirmBadPreset: (value) => `--preset must be default, auto or ask, not ${value}`,
@@ -1467,14 +1568,6 @@ ${brief}`,
   piRetrying: (attempt, max, err) => `Request failed; retrying (${attempt}/${max}): ${err}`,
   piEffortChanged: (want, got) => `The configured effort is ${want}, which this model doesn't support; pi used ${got} instead`,
   rateLimited: (model, tool) => `${model} was rate limited by its provider (429): the account has a limit on requests per minute or on requests at once (the provider's message above says which), and ${tool} was still refused after retrying. Resume or start it again in a few minutes, and don't send several tasks to the same account at once`,
-  stepApiWaiting: 'Request sent, waiting for a reply',
-  stepApiThinking: (n) => `Thinking (${Number(n).toLocaleString('en-US')} characters so far)`,
-  stepApiAnswering: (n) => `Writing the answer (${Number(n).toLocaleString('en-US')} characters so far)`,
-  retryReasons: { network: 'Connection dropped', rate_limit: 'Rate limited', server: 'Server error', stall: 'No data for too long', response_format: "The API doesn't accept response_format", busy: 'Service busy; dropped after queuing too long' },
-  stepApiRetry: (reason) => `${en.retryReasons[reason] ?? `Request failed (${reason})`}, retrying shortly`,
-  stepApiRepair: 'Report not in the required format, asking for a fix',
-  stepApiQueued: 'Service busy; the request is queued',
-  apiPhases: { thinking: 'thinking', answering: 'writing the answer', queued: 'queued' },
   focusFiles: (list) => `Key files (read these first):\n${list}`,
   apiDiscussSystem: (schema) => `You are taking part in a design discussion. Several participants give their views independently, and Claude makes the final call.
 Rules:
@@ -1485,7 +1578,7 @@ Rules:
 - If you think the question itself is the wrong one, or a constraint should change, say so in critiques (target: "the question itself" or that constraint).
 - Lead with the conclusion, in plain words, as if explaining it to a colleague in person; no jargon piles, no filler. Give your reasons and the conditions they depend on in full: a complex option can take the space it needs, so don't cut the reasoning to keep it short.
 - Back every point up: a code location in the material, data, or clear reasoning. Flag anything you're unsure about.
-- Answer in the language of the topic.
+- ${en.handoffReportLanguage}
 - Output a single JSON object that matches the JSON schema below. No text outside the JSON, and don't wrap it in a code block.
 
 JSON schema:
@@ -1511,7 +1604,7 @@ ${web === 'read'
 ${web
     ? "- Back every point up: a code location (file path and line number), data, a web link, or clear reasoning; give the link for anything you found on the web. Flag anything you're unsure about; don't pretend you've read code you haven't seen."
     : "- Back every point up: a code location (file path and line number), data, or clear reasoning. Flag anything you're unsure about; don't pretend you've read code you haven't seen."}
-- Answer in the language of the topic.
+- ${en.handoffReportLanguage}
 - Finish with a single JSON object that matches the JSON schema below. No text outside the JSON, and don't wrap it in a code block.
 
 JSON schema:
@@ -1530,6 +1623,7 @@ ${schema}`,
     ? 'You have no tools for running commands: do not try to run tests or scripts. For commands required by the acceptance criteria, write "Not run; the dispatcher will run them" in the report\'s verification.'
     : `You may run commands, but they run with the user's account permissions: work only in the project directory; unless the brief allows it, do not touch files outside the project or download or install ${web && access === 'shell' ? 'software or dependencies.' : 'anything from the network.'}`}
 - Nobody can answer you while you run: do not ask and wait. Put questions in the report's decision_requests.
+- ${en.handoffReportLanguage}
 - Finish with a single JSON object matching the JSON schema below. Do not write anything outside the JSON or wrap it in a code block.
 
 JSON schema:
@@ -1539,7 +1633,7 @@ ${schema}`,
   // ---------- check ----------
   fixNode: (v) => `Node.js ${v} is too old; version 18 or later is needed: https://nodejs.org`,
   fixWebLowMemory: "This computer is low on memory (under 8 GB in total or under 2 GB available). The web board's server takes about 100–130 MB and its browser tab about 60–90 MB; consider setting dispatch.watch.web to false in the config file.",
-  boardOff: 'The web board is off: set dispatch.watch.web to true in the config file, or turn it on with /foreman-en:setup.',
+  boardOff: 'The web board is off: set dispatch.watch.web to true in the config file, or turn it on with /foreman:setup.',
   boardStartFailed: (reason) => `The web board failed to start: ${reason}`,
   boardNotRunning: 'The board server is not running',
   boardStopUnverified: (pid) => `The board server (pid ${pid}) did not answer, so it could not be confirmed and the process was left alone`,
@@ -1550,7 +1644,7 @@ ${schema}`,
   fixCodexMissing: "The Codex CLI wasn't found. Install it by running npm install -g @openai/codex in a terminal, then sign in with codex login. If it's installed elsewhere, put its path in agents.codex.bin in the config",
   fixCodexLogin: "Codex isn't signed in: run codex login in a terminal",
   fixCodexSandbox: (name, error, usedIn, unelevatedOk) => `Codex's sandbox can't start commands on this machine (${error}), so every command fails when ${name} does ${usedIn}; with approval set to never, Codex can't ask to lift it either. Pick one fix: ${unelevatedOk ? '1) recommended: set sandbox = "unelevated" under [windows] in ~/.codex/config.toml (just tried on this machine, and it works); ' : process.platform === 'win32' ? '1) redo the setup per Codex\'s Windows sandbox instructions (usually needs administrator rights), or set sandbox = "unelevated" under [windows] in ~/.codex/config.toml and run check again; ' : '1) fix this machine\'s sandbox per the Codex docs; '}2) in the foreman config, set the matching task under agents.${name}.sandbox to "danger-full-access": no sandbox, Codex can read and write the whole machine, held only by the brief and the diff review afterwards; 3) change the levels that use ${name} to "claude code" or another agent. Don't fix it by changing approval: nobody can approve requests in a handed-off task`,
-  fixApiKey: (name, env) => `No API key yet: fill in agents.${name}.api_key in ~/.claude/foreman/config.json (takes effect immediately)${env ? `, or set environment variable ${env} (then restart Claude Code)` : ''}; see /foreman-en:setup for how. If you don't plan to use this model, you can leave it`,
+  fixApiKey: (name, env) => `No API key yet: fill in agents.${name}.api_key in ~/.claude/foreman/config.json (takes effect immediately)${env ? `, or set environment variable ${env} (then restart Claude Code)` : ''}; see /foreman:setup for how. If you don't plan to use this model, you can leave it`,
   fixApiAuth: (name, source, env) => `The key is invalid or lacks permission; check ${source === 'config' ? `agents.${name}.api_key in the config` : `environment variable ${env}`}`,
   keyHidden: '(set, hidden)',
   fixApiBalance: 'The account balance is too low; top it up and try again',
@@ -1622,6 +1716,8 @@ ${schema}`,
     check: 'Usage: cli.mjs check [--agent <agent>] [--cwd <project dir>] [--format json|md] [--reprobe] [--keep-backup <file>]\nChecks Node.js, Git and whether each agent works, with a fix for anything that fails. opencode, pi and API agents each get one tiny real request, which costs a little on pay-as-you-go keys; agy gets one request that reads a file (about 10–20K input tokens from the agy plan quota, plus a sandbox probe the first time on systems other than Windows).\n  --reprobe        Test the agy sandbox again (drops this computer\'s cached result; does nothing on Windows, where the sandbox isn\'t tested)\n  --keep-backup    Same as for config',
     models: 'Usage: cli.mjs models [--format json|md]\nLists the models each tool on this machine offers and checks the models in the config against them.',
     'model-notes': "Usage: cli.mjs model-notes [--write] [--host-model <model ID>]\nShows the state of the model notes models.md (next to the user config) as JSON.\n  --write          Create the file if it's missing; otherwise only append a section for each missing model, leaving the rest untouched\n  --host-model     Claude Code's own model ID, counted as a model in use",
+    language: "Usage: cli.mjs language [--json]\n       cli.mjs language --set <en|zh-CN|auto> [--no-backup] [--json]\nShows or sets foreman's language. Without --set it prints the language in effect, where it comes from and the folder with its instructions.\n  --set <value>    Writes the top-level language in the user config: en, zh-CN or auto (follow the system); names such as English or 中文 work too. It locks and backs up the file, changes only this key and reads it back to check; with no config yet it first creates the full first-run config\n  --no-backup      Don't back up before writing\n  --json           Print JSON (with --set, a backup field holds the backup path, or null when there was none)",
+    'rename-commands': 'Usage: cli.mjs rename-commands [--cwd <project dir>] [--write]\nFinds old command names (/foreman-en:… and foreman-en:dispatch) in the user preferences, the model notes and the project preferences, and lists the files and lines.\n  --cwd <dir>      The project whose preferences to check; the current folder by default\n  --write          Backs each file up as <file>.setup-<time>.bak, then changes them to /foreman:…',
     tiers: 'Usage: cli.mjs tiers [--model <name>]... [--all] [--cwd <project dir>] [--format json|md]\nLists models\' tiers, overall scores, strengths and weaknesses (a prior for picking seats only; the user\'s preferences win). Without options it lists the models the current config uses.',
     'await-busy': 'Usage: cli.mjs await-busy (--group <name> | --run <run_id>) [--after <minutes>]\nExits once an API participant has been queued longer than --after minutes (default dispatch.busy_ask_min) or everything has ended, and lists the queued participants.',
   },
@@ -1665,7 +1761,6 @@ ${schema}`,
   imageRefsMissing: 'The brief asked for reference images through referenced_image_paths, but none of the image calls in this round passed them, so the references had no effect and the images were generated from scratch',
   badDiscussMaxRounds: 'dispatch.discuss_max_rounds must be a whole number of at least 1 (set it in ~/.claude/foreman/config.json)',
   discussRoundsExceeded: (root, done, max) => `Discussion ${root} has already had ${done} rounds, the limit of ${max} (the dispatch.discuss_max_rounds setting). Rule on the results you have; if another round is really needed, raise dispatch.discuss_max_rounds in the user config ~/.claude/foreman/config.json or the project config <project>/.claude/foreman.json`,
-  statusRound: (n) => `[round ${n}] `,
   badAfter: (min) => `--after must be a number of minutes above 0. Leave it out to use busy_ask_min from the config (${min} min now)`,
   badGroupName: (name) => `Group name ${name} can't be used: use only letters, digits, ".", "_" and "-", up to 64 characters, for example factor-scripts-1013. The live view puts the group name on a terminal command line, and the desktop app's terminal panel only accepts ASCII commands`,
   groupNeedsScope: 'When handing off with --group, give the paths the task may change with --scope (can be repeated), so overlapping scopes in the group can be caught',
@@ -1680,9 +1775,7 @@ ${schema}`,
   queueRow: (agent, n, title, session, min) => `${agent}  position ${n}  ${title || '-'}  session ${session || '-'}  waiting ${min} min`,
   scopeOverlap: (group, other, paths) => `The write scope overlaps with run ${other} in progress in group ${group}: ${paths.join(', ')}. Runs in the same group must not write the same files; split the scope again`,
   groupNotFound: (group) => `No runs found for group ${group} in the last 24 hours`,
-  statusGroup: (group) => `[group ${group}] `,
   // Group view: the mode word in the header, the bottom hints and scroll position; a seat number opens that seat's full record
-  groupSummary: (total, running, ok, failed, blocked = 0, resumed = 0, submitted = 0, partial = 0) => `${total} runs: ${en.dots([`${running} running`, `${ok} done`, submitted && `${submitted} submitted`, resumed && `${resumed} resumed`, blocked && `${blocked} with questions`, partial && `${partial} partly done`, `${failed} failed`])}`,
   badArg: (a) => `Unknown argument: ${a}`,
   missingValue: (a) => `Missing value for ${a}`,
   missingOpt: (key) => `Missing --${key}`,
@@ -1708,9 +1801,6 @@ ${schema}`,
   // The model label: the model name (without the provider prefix) and effort · how it's reached
   channel: { codex: 'Codex CLI', api: 'API', opencode: 'Opencode CLI', pi: 'Pi CLI', agy: 'Agy CLI', codebuddy: 'CodeBuddy CLI' },
   busyHint: (command, min) => `Queue check: run ${command} in the background (once per group). It exits when a participant has been queued over ${min} min; then decide whether to stop that participant as "When an API participant is busy" in references/recovery.md says, and tell the user afterwards`,
-  started: (mode, who, level, dir) =>
-    `${mode} started · ${who} · ${level ?? 'effort set directly'} · run dir ${dir}`,
-  boardLine: (url) => `web board ${url}`,
   boardHandoff: (mode, who, level, url) => `tell the user (in your reply text; for several handoffs at once, one sentence with the link once): ${mode === 'resume' ? 'Resumed' : 'Handed off'}: ${who}${level ? `, level ${level}` : ''} · [web board](${url})`,
   boardHandoffImage: (mode, who, cell, mark, url) => `tell the user (in your reply text; for several handoffs at once, one sentence with the link once): ${mode === 'resume' ? 'Resumed' : 'Handed off'}: ${who}, ${cell} route ${mark} · [web board](${url})`,
   boardOpened: 'opened the web board in the default browser (dispatch.watch.web_open, once per conversation)',
@@ -1756,7 +1846,8 @@ ${schema}`,
 - Follow the brief for names, comments and user-facing text; if it gives exact wording, use it as is. Otherwise, follow the project's existing naming style and pick plain names that show what things are for. Comment only where something isn't obvious, with one short sentence on why. No long explanations, no line-by-line comments.
 - Don't run git commit / git push / git reset --hard or anything that rewrites history. Don't delete files outside the scope. Don't read or change keys, credentials, .env or other secrets.
 - Don't install global dependencies or change system settings. If the project really needs a new dependency, say so in the report.
-- When done, output the final report in the given JSON schema, in English. Be honest: anything not done or not verified goes in open_issues.`,
+- ${en.handoffReportLanguage}
+- When done, output the final report in the given JSON schema. Be honest: anything not done or not verified goes in open_issues.`,
   resumeFooter: `---
 (Note from the dispatcher: the standing rules above still apply. When done, output the final report in the same JSON schema.)`,
   discussFooter: (cwd, web) => `---
@@ -1771,7 +1862,8 @@ ${web
 ${web
     ? "- Back every point with evidence: a code location, data, a web link or clear reasoning; give the link for anything you found on the web. Mark anything you're unsure about."
     : "- Back every point with evidence: a code location, data or clear reasoning. Mark anything you're unsure about."}
-- Finish with output in the given JSON schema, in English.`,
+- ${en.handoffReportLanguage}
+- Finish with output in the given JSON schema.`,
   discussResumeFooter: `---
 (Note from the dispatcher: the discussion rules above still apply: read-only, don't just agree, speak plainly, back it up; nobody can answer you while you run. Finish with output in the same JSON schema.)`,
   reviewKinds: {
@@ -1789,7 +1881,7 @@ ${web
 - For each problem give: the location (file:line, or where in the material), the problem, when it goes wrong (what input or state triggers it), the evidence and a suggested fix. Order by severity, most severe first, numbered F1, F2, …
 - If you find nothing, leave findings empty and set verdict to no_issues; don't pad the list. If you couldn't finish, set verdict to incomplete. Use coverage to say what you checked and what you didn't, and put anything you're unsure of or couldn't verify in unverified.
 - Nobody can answer you while you run, so don't ask and wait.
-- Write the review in English.
+- ${en.handoffReportLanguage}
 - Finish with output in the given JSON schema.`,
   reviewTargetChoices: (list) => `--target must be one of ${list}`,
   reviewTargetNeedsFile: (target) => `--target ${target} needs --file to say which files to review (repeat it for several)`,
@@ -1820,7 +1912,7 @@ Rules:
 - The material may well have no problems; report only issues you can point to evidence for. ${en.reviewKinds[target] ?? en.reviewKinds.diff}
 - For each problem give: the location, the problem, when it goes wrong (what input or state triggers it), the evidence and a suggested fix. Order by severity, most severe first, numbered F1, F2, …
 - If you find nothing, leave findings empty and set verdict to no_issues; don't pad the list. If you couldn't finish, set verdict to incomplete. Put anything you're unsure of or couldn't verify in unverified.
-- Answer in the language of the review brief, in short, plain sentences.
+- ${en.handoffReportLanguage} Use short, plain sentences.
 - Output a single JSON object that matches the JSON schema below. No text outside the JSON, and don't wrap it in a code block.
 
 JSON schema:
@@ -1848,43 +1940,12 @@ ${schema}`,
   reviewPromptGit: (cwd, scope) => `Please review, in ${cwd}, ${scope}.`,
   reviewPromptPlain: (cwd) => `Please review the following (working directory: ${cwd}):`,
 
-  // ---------- status ----------
-  // The live view, status and the start line show these English texts in both plugins (format.mjs exports them as D).
-  statusUnreadable: (n) => `${n === 1 ? "1 more run isn't" : `${n} more runs aren't`} listed: couldn't read ${n === 1 ? 'its' : 'their'} meta.json. Another program may be holding it open (backup or sync software, for example), or it was being rewritten; run status again in a moment`,
-  noEvents: 'No events yet',
-  stepCommand: (cmd) => `Running: ${cmd}`,
-  stepSaid: (text) => `Just said: ${text}`,
-  stepFileChanged: 'Just changed files, deciding what to do next',
-  stepImageGenerated: 'Just generated an image, deciding what to do next',
-  stepCommandDone: 'Command just finished, deciding what to do next',
-  stepReadDone: 'Just read a file, deciding what to do next',
-  stepSearchDone: 'Just searched, deciding what to do next',
-  stepLastEvent: (ev) => `Last event: ${ev}`,
-  // The parts of a line are separated by " · "
-  dots: (parts) => parts.filter(Boolean).join(' · '),
-  statusActivity: (min, step) => `last activity ${min} min ago · ${step}`,
-  // Token counts below 10,000 get thousands separators; from 10,000 on they're written as 58k or 1.2M
-  tokenCount: (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(2)}B` : n >= 1e4 ? Math.round(n / 1e3) >= 1000 ? `${(n / 1e6).toFixed(1)}M` : `${Math.round(n / 1e3)}k` : Number(n).toLocaleString('en-US')),
-  lastRequestNow: (last, fmt) => `last request ${fmt(last.tokens)} / window ${fmt(last.window)}`,
-  rateLimit: (r) => `Codex quota: ${r.used_percent}% of the ${r.window_minutes >= 1440 ? `${Math.round(r.window_minutes / 1440)}-day` : `${Math.round(r.window_minutes / 60)}-hour`} window used`,
-
   // ---------- watch ----------
   modeNames: { run: 'run', resume: 'resume', discuss: 'discussion', review: 'review', image: 'image' },
-  // The start of the timeline: the title line (mode and level as they are), then the detail lines; a model with a provider prefix is written in full here
-  statusNames: { running: 'running', done: 'done', submitted: 'submitted', completed: 'done', partial: 'partly done', blocked: 'questions returned', needs_input: 'waiting for an answer, stopped', failed: 'failed', stalled: 'stalled, stopped', timeout: 'timed out', quota_exhausted: 'out of quota', interrupted: 'interrupted', cancelled: 'stopped', no_result: 'no valid result', not_started: 'not started' },
-  statusName: (s) => en.statusNames[s] ?? s,
   duration: (sec) => {
     const s = Math.round(sec), m = Math.floor(s / 60);
     return s < 60 ? `${s}s` : m < 60 ? `${m}m ${s % 60}s` : `${Math.floor(m / 60)}h ${m % 60}m`;
   },
-  watchTokens: (u) => `tokens: in ${en.tokenCount(u.input_tokens)} (cached ${en.tokenCount(u.cached_input_tokens)}) · out ${en.tokenCount(u.output_tokens)}`,
-  watchToolFailed: (tail) => `failed${tail ? ` → ${tail}` : ''}`,
-  watchFinished: (status, duration, changed) => `${status} · took ${duration}${changed ? ` · ${changed}` : ''}`,
-  watchEnded: (status) => `Finished: ${en.statusName(status)}`,
-  stepSnapshot: 'Taking a snapshot of the working folder before starting',
-  liveCounts: ({ commands, reads, searches, files, plan }) => [commands && `commands ${commands}`, reads && `reads ${reads}`, searches && `searches ${searches}`, files && `changed files ${files}`, plan && `plan ${plan}`].filter(Boolean),
-  watchApiLive: (answering, time, n) => `${answering ? en.apiPhases.answering : en.apiPhases.thinking} ${time} · ${n} characters so far`,
-  watchReplay: (command) => `replay: ${command}`,
   runCancelled: (model, by) => ({ command: `${model} was stopped by the cancel command`, watch: `${model} was stopped by the user in the live view`, signal: `${model} was stopped: the dispatcher got a termination signal` })[by] ?? `${model} was stopped`,
   cancelForced: "The dispatcher didn't stop by itself in time and was killed; the cancel command wrote this result, so it has no change tracking or report",
   cancelNotStopped: (pid) => `Couldn't stop the dispatcher (pid ${pid}); the run's records weren't changed. End it in Task Manager (or with kill -9), then run cancel again`,
@@ -1899,12 +1960,6 @@ ${schema}`,
   timeoutUsagePartial: "Usage only counts requests that finished before the time limit; the provider reports no usage for the request that was in flight, so it isn't counted",
   apiUsageMissing: "The provider didn't report usage for every request, so this round's usage is incomplete and recorded as null",
   cancelledUsagePartial: "Usage only counts requests that finished before the cancel; the provider reports no usage for the request that was in flight, so it isn't counted",
-  planStates: { complete: 'complete', pending: 'in progress', incomplete: 'incomplete' },
-  watchPlanState: (id, state, detail) => `Plan ${id}: ${en.planStates[state]}${detail ? `; ${detail}` : ''}`,
-  watchPlanMissing: (list) => `missing required: ${list}`,
-  watchPlanNotStarted: (list) => `required seats not started yet: ${list}`,
-  watchPlanSeat: (agent, seat, label) => `${agent} (seat ${seat}${label ? `, ${label}` : ''})`,
-  watchPlanNoResult: 'no valid result',
   needsDecisionNote: (n, module) => `${n} question(s) need a decision (see questions). The run has finished; it isn't stuck. Decide what Claude can decide, then ${module === 'discuss' ? 'resume it (discussion resumes take no --reason)' : module === 'review' ? 'start a new review plan if needed, since reviews can\'t be resumed' : 'resume with --reason answer (--reason rework when you also ask for changes to the work) or do it yourself'}; ask the user only about what needs their call. How to handle each kind of question is in references/recovery.md`,
   inputWaitDetected: (min, line) => `It printed what looks like a prompt waiting for an answer and then went quiet for ${min} min; the run was stopped and the question handed back to Claude: ${line}`,
   // The watch intro. In the jokes, {n} becomes the model's short name (GPT, DeepSeek…) and {m} the model name

@@ -16,6 +16,7 @@
     "node": ">=18"
   },
   "scripts": {
-    "test": "node --test --test-concurrency=9 tests/*.test.mjs"
+    "test": "node --import ./tests/helpers.mjs --test --test-concurrency=9 tests/*.test.mjs",
+    "check": "node tools/check-package.mjs"
   }
 }

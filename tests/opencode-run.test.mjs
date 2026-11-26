@@ -345,7 +345,7 @@ test('opencode 拒绝列不出的目录、扫满时正在扫的目录和队列�
     const edits = [];
     let scans = 0;
     const r = await vm.runInNewContext(`${constants}\n${rules}\n${session}\nopencodeSession(run, {}, 'foreman-run');`, {
-      fs, path, M, Buffer, resolveRealPath, LANGUAGE: 'zh', process: { platform, env: {} }, WRITE_SCAN_LIMIT: limit, capabilities: {},
+      fs, path, M, Buffer, resolveRealPath, process: { platform, env: {} }, WRITE_SCAN_LIMIT: limit, capabilities: {},
       spawnSync: () => ({ status: 128 }), opencodeWebsearchReady: () => false,
       run: { started: 0, ctx: { cwd: h.cwd, dir: h.home, agent: {}, kind: 'exec', model: 'model' }, meta: {} },
       scanLinks: (cwd, options) => { scans++; return scanLinks(cwd, options); },

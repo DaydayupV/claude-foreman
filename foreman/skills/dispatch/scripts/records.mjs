@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { ENTRY, USER_CONFIG, defaultRunsRoot, runsMovedNow, resolveAgentAlias, agentMaxParallel } from './config.mjs';
-import { M, die, notice, pidExists, processStartTimes, sleep, pathKey, clip, oneLine, plainCommand, retryBusy, replaceFile, PROFILE, profile, LANGUAGE } from './util.mjs';
+import { M, die, notice, pidExists, processStartTimes, sleep, pathKey, clip, oneLine, plainCommand, retryBusy, replaceFile, PROFILE, profile } from './util.mjs';
 import { D } from './format.mjs';
 import { acquireLock } from './locks.mjs';
 
@@ -55,7 +55,7 @@ await import(pathToFileURL(candidates.find((p) => fs.existsSync(p)) ?? candidate
 
 // 网页看板的地址：直接进入这个对话（session 为空时进宇宙）
 const boardUrl = (lock, session = CLAUDE_SESSION) =>
-  `http://127.0.0.1:${lock.port}/${lock.token}/?level=all&lang=${encodeURIComponent(LANGUAGE)}${session ? `&s=${encodeURIComponent(session)}` : ''}`;
+  `http://127.0.0.1:${lock.port}/${lock.token}/?level=all${session ? `&s=${encodeURIComponent(session)}` : ''}`;
 // 只读锁文件、看进程在不在；结果和 status 取地址时不启动服务。
 function liveBoardUrl() {
   try {

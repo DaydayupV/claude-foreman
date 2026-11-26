@@ -27,7 +27,7 @@ test('网页看板开着时，每类协作方的开工行后面都紧跟这个�
     output(r);
     const lines = r.stderr.split('\n'), at = lines.findIndex((line) => line.startsWith('foreman: discuss started'));
     assert.ok(at >= 0, `${agent}: ${r.stderr}`);
-    assert.match(lines[at + 1], /^foreman: web board http:\/\/127\.0\.0\.1:4321\/tok\/\?level=all&lang=zh/, agent);
+    assert.match(lines[at + 1], /^foreman: web board http:\/\/127\.0\.0\.1:4321\/tok\/\?level=all&s=/, agent);
   }
 });
 

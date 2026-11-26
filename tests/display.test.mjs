@@ -9,7 +9,7 @@ import { wrapAtDots, createTimeline } from '../foreman/skills/dispatch/scripts/w
 import { watchRecords } from './fixtures/watch.mjs';
 import { textWidth, wrapWidth } from '../foreman/skills/dispatch/scripts/util.mjs';
 import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
+import { buildBoardPage } from '../board/build.mjs';
 import * as Display from '../foreman/skills/dispatch/scripts/display.mjs';
 import { createFeed, buildReplay, runMessage, normalize as normalizeEvent } from '../foreman/skills/dispatch/scripts/board/feed.mjs';
 const M = MESSAGES.zh;
@@ -353,7 +353,7 @@ test('网页看板开着时，开工行后面紧跟看板地址，服务没在�
   write(lock, { pid: process.pid, port: 4321, token: 'deadbeef' });
   const r = await h.bridge(taskArgs(h)), lines = r.stderr.split('\n');
   const at = lines.findIndex((line) => line.startsWith('foreman: run started · '));
-  assert.equal(lines[at + 1], 'foreman: web board http://127.0.0.1:4321/deadbeef/?level=all&lang=zh&s=test-session');
+  assert.equal(lines[at + 1], 'foreman: web board http://127.0.0.1:4321/deadbeef/?level=all&s=test-session');
   // 网页看板关着：不给
   config.dispatch.watch = { terminal: true, web: false };
   h.config(config);
@@ -410,14 +410,11 @@ test('折行时英文单词放得下一整行就不拆开，比一整行还长�
   assert.equal(long.join('').replace(/\s/g, ''), 'asupercalifragilisticexpialidociousword');
 });
 
-// 在内存里执行真实构建入口，拦住唯一的写操作，避免改动由调度方构建的 index.html。
+// 在内存里构建页面，避免测试改动插件里的 index.html。
 let builtPage;
 function buildPage() {
   if (builtPage) return builtPage;
-  const url = new URL('../board/build.mjs', import.meta.url);
-  const source = fs.readFileSync(url, 'utf8').replace(/^import .*;\r?\n/gm, '').replaceAll('import.meta.url', 'buildUrl');
-  vm.runInNewContext(source, { fs: { ...fs, writeFileSync(file, page) { assert.ok(file.endsWith('board' + path.sep + 'index.html')); builtPage = page; } },
-    path, fileURLToPath, buildUrl: url.href, process: { cwd: () => '.' }, console: { log() {} } });
+  builtPage = buildBoardPage().page;
   new vm.Script(/<script>([\s\S]*?)<\/script>/.exec(builtPage)[1]);
   return builtPage;
 }

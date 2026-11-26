@@ -45,10 +45,9 @@ test('Git 属性标出生成文件，过滤补丁但保留完整补丁和原指�
   h.write('.gitattributes', read(path.join(ROOT, '.gitattributes'))
     + '\nset.txt linguist-generated\nfalse.txt linguist-generated=false\n"中文 generated.txt" linguist-generated=true\n');
   h.initGit();
-  const generated = ['foreman/skills/dispatch/scripts/board/index.html', 'foreman-en/skills/dispatch/scripts/nested/tool.mjs',
-    'foreman-en/hooks/test.mjs', 'set.txt', '中文 generated.txt'];
-  const ordinary = ['foreman-en/skills/dispatch/scripts/language.json', 'foreman-en/skills/dispatch/scripts/nested/language.json',
-    'foreman-en/hooks/test.txt', 'index.html', 'false.txt'];
+  const generated = ['foreman/skills/dispatch/scripts/board/index.html', 'set.txt', '中文 generated.txt'];
+  const ordinary = ['foreman/skills/dispatch/scripts/language.mjs', 'foreman/hooks/session-reminder.mjs', 'foreman/locales/en/dispatch.md',
+    'foreman/locales/zh-CN/dispatch.md', 'index.html', 'false.txt'];
   for (const file of [...generated, ...ordinary]) h.write(file, `contents of ${file}\n`);
   const scope = await compute(h), material = reviewPatchText(scope, { budget: MAX_REVIEW_CHARS, readsFiles: true });
   assert.deepEqual(scope.files.filter((_, i) => scope.parts[i].generated).map((f) => f.path).sort(), generated.sort());
@@ -60,7 +59,7 @@ test('Git 属性标出生成文件，过滤补丁但保留完整补丁和原指�
     assert.ok(!material.patch.includes(`+contents of ${file}`));
   }
   for (const file of ordinary) assert.ok(material.patch.includes(`+contents of ${file}`));
-  assert.equal(material.note, M.reviewMaterialNote(5, 0));
+  assert.equal(material.note, M.reviewMaterialNote(generated.length, 0));
   const text = M.reviewMaterial(material.fileList, material.patch, material.fence, material.note);
   assert.ok(text.indexOf(material.note) < text.indexOf('### 文件清单'));
   h.write('set.txt', 'generated file changed again\n');

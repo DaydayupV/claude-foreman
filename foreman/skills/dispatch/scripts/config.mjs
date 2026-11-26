@@ -7,6 +7,7 @@ import path from 'node:path';
 import { agentMaxParallel, DEFAULT_AGENT_PARALLEL } from './adapters/parallel.mjs';
 import { AGY_EFFORTS, splitAgyModel } from './adapters/agy-models.mjs';
 import { formatConfigText } from './config-layout.mjs';
+import { userConfigFile } from './language.mjs';
 import { acquireLockSync } from './locks.mjs';
 import { HERE, M, notice, isObject, readJson, die, pidAlive, retryBusy, replaceFile, closestMatches, pathKey } from './util.mjs';
 
@@ -34,7 +35,7 @@ function envOf(name, legacy) {
 const HOME_DIR = path.join(os.homedir(), '.claude', 'foreman');
 const foremanStateDir = () => HOME_DIR;
 const CUSTOM_CONFIG = envOf('FOREMAN_CONFIG', 'CODEX_BRIDGE_CONFIG');
-const USER_CONFIG = CUSTOM_CONFIG || path.join(HOME_DIR, 'config.json');
+const USER_CONFIG = userConfigFile();
 const USER_PREFS = path.join(path.dirname(USER_CONFIG), 'preferences.md');
 const PROJECT_CONFIG = path.join('.claude', 'foreman.json');
 const PROJECT_PREFS = path.join('.claude', 'foreman.md');
@@ -233,6 +234,7 @@ const fromProjectConfig = (cfg, key) => {
 
 function mergeConfig(base, extra) {
   const out = { ...base };
+  if (extra && Object.hasOwn(extra, 'language')) out.language = extra.language;
   for (const k of ['dispatch', 'agents', 'modules']) {
     if (!extra || !(k in extra)) continue;
     const v = extra[k];
@@ -645,7 +647,10 @@ function projectConfig(cfg, project, file, adapters) {
         else ignored.push(`dispatch.${field}`);
       }
     } else if (['modules', 'dispatch'].includes(key)) allowed[key] = value;
-    else ignored.push(key);
+    else if (key === 'language') {
+      const message = M.projectLanguageIgnored(file);
+      notice(message); warnings.push({ kind: 'project_language_ignored', file, message });
+    } else ignored.push(key);
   }
   if (ignored.length) {
     const message = M.projectIgnored(M.list(ignored), file);
@@ -755,23 +760,26 @@ function buildStarterConfig(environment) {
   return { ...cfg, modules: { default: cfg.modules } };
 }
 
+export function ensureUserConfig(adapters) {
+  if (fs.existsSync(USER_CONFIG)) return;
+  try {
+    const environment = detectEnvironment(adapters), starter = buildStarterConfig(environment);
+    fs.mkdirSync(path.dirname(USER_CONFIG), { recursive: true });
+    fs.writeFileSync(USER_CONFIG, formatConfigText(starter), { flag: 'wx' });
+    let parts = environment.codex.logged_in ? M.starterCodex('gpt-6.1-sol', 'gpt-6-astra') : M.starterNoCodex;
+    if (environment.opencode.models) parts += M.starterOpencode(environment.opencode.models);
+    if (environment.pi.models) parts += M.starterPi(environment.pi.models);
+    if (environment.codebuddy?.models) parts += M.starterCodebuddy(environment.codebuddy.models);
+    const names = API_STARTERS.filter(([, , , model]) => starter.agents[model]).map(([name]) => name);
+    if (names.length) parts += M.starterApi(M.list(names));
+    notice(M.starterCreated(USER_CONFIG, parts + M.starterNext));
+  } catch (e) { if (e.code !== 'EEXIST') notice(M.starterFailed(USER_CONFIG, e.message)); }
+}
+
 function loadConfig(cwd, adapters) {
   const sources = [];
   let cfg = DEFAULT_CONFIG;
-  if (!fs.existsSync(USER_CONFIG)) {
-    try {
-      const environment = detectEnvironment(adapters), starter = buildStarterConfig(environment);
-      fs.mkdirSync(path.dirname(USER_CONFIG), { recursive: true });
-      fs.writeFileSync(USER_CONFIG, formatConfigText(starter), { flag: 'wx' });
-      let parts = environment.codex.logged_in ? M.starterCodex('gpt-6.1-sol', 'gpt-6-astra') : M.starterNoCodex;
-      if (environment.opencode.models) parts += M.starterOpencode(environment.opencode.models);
-      if (environment.pi.models) parts += M.starterPi(environment.pi.models);
-      if (environment.codebuddy?.models) parts += M.starterCodebuddy(environment.codebuddy.models);
-      const names = API_STARTERS.filter(([, , , model]) => starter.agents[model]).map(([name]) => name);
-      if (names.length) parts += M.starterApi(M.list(names));
-      notice(M.starterCreated(USER_CONFIG, parts + M.starterNext));
-    } catch (e) { if (e.code !== 'EEXIST') notice(M.starterFailed(USER_CONFIG, e.message)); }
-  }
+  ensureUserConfig(adapters);
   let user = readJson(USER_CONFIG);
   let imageConfigured = false;
   if (user) {

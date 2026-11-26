@@ -20,3 +20,27 @@ export function isOneLine(text) {
   try { return formatConfigText(JSON.parse(clean)) === clean.replace(/\r\n?/g, '\n'); }
   catch { return null; }
 }
+
+// 原文已通过 JSON.parse。只定位顶层 language 的值，保留其他文本（含缩进、换行和 BOM）。
+export function setLanguageText(text, setting) {
+  const value = JSON.stringify(setting);
+  let depth = 0, first, start, range;
+  for (const match of text.matchAll(/("(?:[^"\\]|\\.)*")(\s*:\s*)?|[{}\[\],]/g)) {
+    const [token, key, colon] = match;
+    if (depth === 1 && colon) {
+      first ??= match;
+      if (JSON.parse(key) === 'language') start = match.index + token.length;
+    } else if (depth === 1 && start !== undefined && (token === ',' || token === '}')) {
+      range = [start, start + text.slice(start, match.index).trimEnd().length];
+      start = undefined;
+    }
+    if (token === '{' || token === '[') depth++;
+    if (token === '}' || token === ']') depth--;
+  }
+  if (range) return text.slice(0, range[0]) + value + text.slice(range[1]);
+  const open = text.indexOf('{') + 1;
+  const entry = `"language"${first?.[2] ?? ': '}${value}`;
+  if (!first) return text.slice(0, open) + entry + text.slice(open);
+  const padding = text.slice(open, first.index);
+  return text.slice(0, first.index) + entry + ',' + padding + text.slice(first.index);
+}

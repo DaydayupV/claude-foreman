@@ -6,14 +6,13 @@ import { randomBytes } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { createFeed, buildReplay, snapshotAt, imagesOf, usageReader, RATE_EVENTS_MAX } from './feed.mjs';
+import { resolveLanguage, userConfigFile } from '../language.mjs';
 import { loadPrices } from '../prices.mjs';
 import { createUniverse, universeChanges, universeAt, desktopRoots, desktopSessions } from './universe.mjs';
 import { buildId, buildStamp } from './build-id.mjs';
 import { retryFile, removeLock } from './lock.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-// 页面语言跟插件走（scripts/language.json：中文插件 zh、英文插件 en），测试时可用 FOREMAN_LANG 覆盖，和 util.mjs 一样
-const LANG = process.env.FOREMAN_LANG || (() => { try { return JSON.parse(fs.readFileSync(path.join(here, '..', 'language.json'), 'utf8')).language; } catch { return 'zh'; } })();
 const keys = ['runs', 'port', 'idle-min', 'group', 'run', 'replay', 'speed', 'maxgap', 'transcript', 'session', 'claude-dir', 'lead', 'tail', 'prices', 'window-h', 'config'];
 const replayMode = process.argv.slice(2).some((arg) => arg === '--replay' || arg.startsWith('--replay='));
 let lockFile, addressFile, savedAddress, addressCreatedAt, owner, ownerRaw, server, runsRoot, build, stamp;
@@ -209,7 +208,7 @@ async function main() {
   const { values } = parseArgs({ options: Object.fromEntries(keys.map((key) => [key, { type: 'string' }])) });
   const timing = scopeOptions({ ...values, session: undefined });
   const port = Number(values.port ?? 0), idleMs = Number(values['idle-min'] ?? (replayMode ? 10 : 5)) * 60000;
-  const windowH = Number(values['window-h'] ?? 24), configFile = values.config || path.join(os.homedir(), '.claude', 'foreman', 'config.json');
+  const windowH = Number(values['window-h'] ?? 24), configFile = values.config || userConfigFile();
   if (!Number.isFinite(windowH) || windowH < 0) throw new Error('invalid window');
   if (!Number.isInteger(port) || port < 0 || port > 65535 || !Number.isFinite(idleMs) || idleMs < 0) throw new Error('invalid port or idle timeout');
   let configured;
@@ -387,9 +386,9 @@ async function main() {
         let html;
         try { html = fs.readFileSync(path.join(here, 'index.html'), 'utf8'); }
         catch (e) { if (e.code !== 'ENOENT') throw e; html = '<!doctype html><title>Foreman board</title><p>Board page is not built yet.</p>'; }
-        const requested = url.searchParams.get('lang'), lang = ['zh', 'en'].includes(requested) ? requested : LANG;
-        html = html.replace(/<html lang="(?:zh-CN|en)">/, `<html lang="${lang === 'en' ? 'en' : 'zh-CN'}">`)
-          .replace(/window\.__LANG__ = '(?:zh|en)';/, `window.__LANG__ = '${lang === 'en' ? 'en' : 'zh'}';`)
+        const { language, locale } = resolveLanguage({ configFile });
+        html = html.replace(/<html lang="(?:zh-CN|en)">/, `<html lang="${locale}">`)
+          .replace(/window\.__LANG__ = '(?:zh|en)';/, `window.__LANG__ = '${language}';`)
           .replace("window.__BOARD_MODE__ = 'live';", `window.__BOARD_MODE__ = '${replayMode ? 'replay' : 'live'}';`)
           .replace("window.__BOARD_BUILD__ = '';", `window.__BOARD_BUILD__ = '${build}';`);
         return end(200, 'text/html; charset=utf-8', html);
@@ -520,7 +519,7 @@ async function main() {
   }
   owner.port = server.address().port;
   if (replayMode) {
-    const q = new URLSearchParams({ level: 'all', replay: 'all', lang: LANG });
+    const q = new URLSearchParams({ level: 'all', replay: 'all' });
     if (sessions?.length === 1) q.set('s', sessions[0]);
     for (const key of ['speed', 'maxgap']) if (values[key] != null) q.set(key, values[key]);
     process.stdout.write(JSON.stringify({ url: `http://127.0.0.1:${owner.port}/${owner.token}/?${q}` }) + '\n');

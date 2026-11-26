@@ -122,7 +122,7 @@ for (const lang of ['zh', 'en']) test('废弃 projects 不校验、不生效，�
       entries: { ...c.projects, '~/project/': {} }, dropped: {}, message: m.obsoleteProjects(m.list(keys)) });
     assert.ok(out.summary.warnings.some((w) => w.kind === 'unused_agent' && w.agent === 'idle'));
     assert.equal(r.stderr.split(m.obsoleteProjects(m.list(keys))).length - 1, 1);
-    assert.ok(r.stderr.includes(lang === 'en' ? '/foreman-en:setup' : '/foreman:setup'));
+    assert.ok(r.stderr.includes('/foreman:setup'));
     assert.deepEqual(json(h.userConfig).projects, c.projects);
   }
 });

@@ -435,11 +435,11 @@ test('review 2: live addresses carry group/run; debug JSON addresses carry repla
   f.run('other', { claude_session: 'other', group: 'g', started_at: at - 500, ended_at: at });
   const cases = [
     [[], { level: 'all' }],
-    [['--replay', 'all', '--speed', '9', '--maxgap', '2'], { level: 'all', replay: 'all', lang: 'zh', speed: '9', maxgap: '2' }],
+    [['--replay', 'all', '--speed', '9', '--maxgap', '2'], { level: 'all', replay: 'all', speed: '9', maxgap: '2' }],
     [['--group', 'g'], { level: 'all', group: 'g' }], [['--run', 'r'], { level: 'all', run: 'r' }],
-    [['--replay', 's'], { level: 'all', replay: 'all', lang: 'zh', s: 's' }],
-    [['--replay', id], { level: 'all', replay: 'all', lang: 'zh', s: 's' }],
-    [['--replay', 'g'], { level: 'all', replay: 'all', lang: 'zh' }],
+    [['--replay', 's'], { level: 'all', replay: 'all', s: 's' }],
+    [['--replay', id], { level: 'all', replay: 'all', s: 's' }],
+    [['--replay', 'g'], { level: 'all', replay: 'all' }],
   ];
   for (const [args, expected] of cases) assert.deepEqual(Object.fromEntries((await startServer(t, f, args)).url.searchParams), expected);
 });
@@ -451,11 +451,11 @@ test('debug replay has no live lock/error files, injects its mode and enforces r
   assert.deepEqual(Object.keys(message), ['url']);
   assert.match(url.pathname, /^\/[a-f0-9]{32}\/$/);
   for (const name of ['board.lock.json', 'board.err']) assert.equal(fs.existsSync(path.join(f.options.runs, name)), false);
-  const page = await fetch(`${address}?lang=en`), html = await page.text();
+  const page = await fetch(address), html = await page.text();
   assert.ok(page.headers.get('content-security-policy').includes("connect-src 'self'"));
   assert.ok(html.includes("window.__BOARD_MODE__ = 'replay';"));
   assert.ok(!html.includes("window.__BOARD_MODE__ = 'live';"));
-  assert.ok(html.includes("window.__LANG__ = 'en';"));
+  assert.ok(html.includes("window.__LANG__ = 'zh';"));
   assert.ok(html.includes('<div id="notice" role="status"></div>'));
   for (const route of ['sessions', 'stream?level=all', 'snapshot?session=s']) for (const replay of ['', 'replay=s', 'replay=']) for (const method of ['GET', 'HEAD']) {
     const response = await fetch(`${address}${route}${route.includes('?') ? '&' : '?'}${replay}`, { method });

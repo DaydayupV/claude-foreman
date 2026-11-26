@@ -12,13 +12,13 @@ watch 启动动画里每个模型的像素头像，都从这个目录的参考�
 | `cards/<名字>-48.png` | 实际使用的大尺寸 48×48，放大 8 倍，铺启动动画的深色底 |
 | `cards/<名字>-36.png` | 实际使用的中尺寸 36×36，放大 8 倍，终端较窄时用 |
 
-头像数据由 `tools/make-avatars.mjs` 写进两个插件的 `skills/dispatch/scripts/watch-avatars.mjs`（自动生成的文件，不要手改）。卡片和数据用同一次取样，重新生成的命令：
+头像数据由 `tools/make-avatars.mjs` 写进 `foreman/skills/dispatch/scripts/watch-avatars.mjs`（自动生成的文件，不要手改）。卡片和数据用同一次取样，重新生成的命令：
 
 ```bash
 node tools/make-avatars.mjs --cards tools/avatars/cards --preview <预览.png>
 ```
 
-只能在 Windows 上运行（解码图片用的是系统自带的 WIC）。生成后把 `foreman/` 下的 `watch-avatars.mjs` 复制到 `foreman-en/` 的同一位置。
+只能在 Windows 上运行（解码图片用的是系统自带的 WIC）。
 
 ## 角色
 
@@ -47,6 +47,6 @@ node tools/make-avatars.mjs --cards tools/avatars/cards --preview <预览.png>
 
 1. **参考图**：画成和现有参考图一样的版式（黑底、每行 5 个、像素格约 11.6px、下面带名牌），存成 `tools/avatars/` 下的新文件，不要覆盖旧图。
 2. **取样**：在 `make-avatars.mjs` 的 `DEFAULT_SHEETS` 里加一行，名单里不用的格子写 `-`。运行上面的命令后核对：已有角色的数据应该一个字节都不变，新角色的预览图和卡片看起来要对。
-3. **代码**：`watch-intro.mjs` 的 `AVATAR_RULES` 加关键字，`LOOKS` 加名牌和颜色；`messages.mjs` 的 `introModelJokes` 中英文各加两句笑话；`tests/intro.test.mjs` 加几个模型名的例子。以上都要在 `foreman-en/` 里同样改一遍。
+3. **代码**：`watch-intro.mjs` 的 `AVATAR_RULES` 加关键字，`LOOKS` 加名牌和颜色，`messages.mjs` 的 `introModelJokes` 中英文各加两句笑话。`tests/intro.test.mjs` 加几个模型名的例子。
 4. **核对效果**：在终端里实际放一次启动动画，重点看中尺寸里和颜色相近的角色分不分得开。
 5. **更新本文件**：在上面的角色表里加一行。

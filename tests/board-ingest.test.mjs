@@ -6,7 +6,8 @@ import vm from 'node:vm';
 // 收历史数据（01-state.js 的 onEvents）：一批事件整批归并进车道，结果必须和逐条 onEv 一模一样
 const source = ['00-text', '01-state'].map((name) => fs.readFileSync(new URL(`../board/web/${name}.js`, import.meta.url), 'utf8')).join('\n');
 function page() {
-  const context = vm.createContext({ window: { __BOARD_FIXTURE__: true }, location: { search: '' }, URLSearchParams, wake() {}, performance });
+  const context = vm.createContext({ window: { __BOARD_FIXTURE__: true }, location: { search: '' }, URLSearchParams, wake() {}, performance,
+    document: { documentElement: {}, querySelector: () => null } });
   vm.runInContext(`${source}\nglobalThis.api = { B, onHello, onRun, onEv, onEvents, onBacklog };`, context);
   const api = context.api;
   api.onHello({ v: 3, mode: 'live', now: 0, replay: null });

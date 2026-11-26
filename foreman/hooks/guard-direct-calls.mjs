@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveLanguage } from '../skills/dispatch/scripts/language.mjs';
 import { base, splitSegments, stripHeredocs, tokensOf } from './shell-words.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -15,9 +16,9 @@ const MESSAGES = {
   node "${SCRIPT}" <run|discuss|review|resume|plan|submit|image> ...
 用法见 foreman:dispatch skill。测试、验收和一次性问答也一样，只读问答用 discuss。
 如果是脚本本身满足不了的需求（比如沙箱导致协作方无法运行），停下来把情况告诉用户，由用户决定，不要设法绕过。`,
-  en: `Blocked: don't call codex exec / codex review / opencode run / pi / agy / codebuddy directly. Every call to an agent must go through the foreman-en plugin's script:
+  en: `Blocked: don't call codex exec / codex review / opencode run / pi / agy / codebuddy directly. Every call to an agent must go through the foreman plugin's script:
   node "${SCRIPT}" <run|discuss|review|resume|plan|submit|image> ...
-See the foreman-en:dispatch skill. This applies to tests, checks and one-off questions too; use discuss for read-only questions.
+See the foreman:dispatch skill. This applies to tests, checks and one-off questions too; use discuss for read-only questions.
 If the script can't do what's needed (for example a sandbox stops an agent from running), stop and tell the user so they can decide. Don't look for a way around it.`,
 };
 
@@ -53,7 +54,8 @@ function cbcIsCodebuddy() {
   for (const dir of (process.env.PATH || '').split(path.delimiter).filter(Boolean)) {
     for (const ext of exts) {
       const file = path.join(dir, `cbc${ext}`);
-      const stat = fs.statSync(file, { throwIfNoEntry: false });
+      let stat;
+      try { stat = fs.statSync(file, { throwIfNoEntry: false }); } catch { continue; }
       if (!stat?.isFile()) continue;
       if (stat.size > 65536) return false;
       try { return /codebuddy/i.test(fs.readFileSync(file, 'latin1')); } catch { return false; }
@@ -179,8 +181,7 @@ process.stdin.on('end', () => {
   let command;
   try { command = JSON.parse(input).tool_input?.command; } catch { process.exit(0); }
   if (typeof command !== 'string' || !callsAgentDirectly(command)) process.exit(0);
-  let language = 'zh';
-  try { language = JSON.parse(fs.readFileSync(path.join(path.dirname(SCRIPT), 'language.json'), 'utf8')).language; } catch { /* 用默认 */ }
-  process.stderr.write((MESSAGES[language] || MESSAGES.zh) + '\n');
+  const { language } = resolveLanguage();
+  process.stderr.write(MESSAGES[language] + '\n');
   process.exit(2);
 });

@@ -238,12 +238,12 @@ console.log(JSON.stringify(detectEnvironment(adapters)));`);
 });
 
 test('无协作方的中英文会话提醒只建议 setup，并读取旧位置配置', async (t) => {
-  for (const lang of ['foreman', 'foreman-en']) for (const old of [false, true]) {
+  for (const lang of ['zh', 'en']) for (const old of [false, true]) {
     const h = sandbox(t, { config: false }), file = old ? path.join(h.home, '.claude/codex-bridge.json') : h.userConfig;
     write(file, { agents: {}, modules: { default: self() } });
-    const hook = path.join(ROOT, lang, 'hooks/session-reminder.mjs');
-    const context = output(await h.start(hook, [], { input: JSON.stringify({ cwd: h.cwd }) }).done).hookSpecificOutput.additionalContext;
-    assert.ok(context.includes(`/${lang}:setup`));
+    const context = output(await h.hook('session-reminder.mjs', { cwd: h.cwd }, { env: { FOREMAN_LANG: lang } })).hookSpecificOutput.additionalContext;
+    assert.ok(context.includes('/foreman:setup'));
+    assert.ok(context.includes(lang === 'zh' ? '还没有任何协作方' : 'has no agents yet'));
     assert.ok(context.includes(file));
     assert.ok(!context.includes(':dispatch'));
     if (old) assert.equal(fs.existsSync(h.userConfig), false);

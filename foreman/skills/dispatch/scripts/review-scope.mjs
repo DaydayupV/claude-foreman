@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { M, LANGUAGE, die, isGitRepo, readAttachments, readImages, relativePath } from './util.mjs';
+import { M, die, isGitRepo, readAttachments, readImages, relativePath } from './util.mjs';
 
 export const MAX_REVIEW_CHARS = 200000;
 export const REVIEW_TARGETS = ['diff', 'files', 'claims', 'visual'];
@@ -146,7 +146,7 @@ export function reviewPatchText(scope, { budget, readsFiles }) {
         const start = Number(m[1]), count = Number(m[2] ?? 1);
         return count > 1 ? `${start}-${start + count - 1}` : `${start}`;
       });
-      return ranges.length ? M.reviewFileRanges(ranges.slice(0, 20).join(', ') + (ranges.length > 20 ? (LANGUAGE === 'en' ? ' and more' : ' 等') : ''))
+      return ranges.length ? M.reviewFileRanges(ranges.slice(0, 20).join(', ') + (ranges.length > 20 ? M.reviewMoreRanges : ''))
         : M.reviewFileOmitted;
     });
     // 先给未放入的文件预留提示位置，免得后面的行号说明把已放补丁挤过上限。

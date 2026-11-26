@@ -2,7 +2,7 @@ import { D as displayText } from '../foreman/skills/dispatch/scripts/display.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { plannedSandbox as sandbox, taskArgs, output, json, read, baseConfig, opencodeAgent, apiAgent, seedRun, ROOT, MESSAGES } from './helpers.mjs';
+import { plannedSandbox as sandbox, taskArgs, output, json, read, baseConfig, opencodeAgent, apiAgent, seedRun, MESSAGES } from './helpers.mjs';
 import { report, discussion, command } from './fixtures/reports.mjs';
 import { apiServer } from './fake/api-server.mjs';
 import { looksLikeQuestion, looksLikeInputPrompt } from '../foreman/skills/dispatch/scripts/util.mjs';
@@ -222,7 +222,7 @@ test('watch 分类显示六种问题，status 与组计数将 needs_input 计入
   // 组视图标题行右边的计数：交回问题和等人回答都记作 ?
   assert.match(group.stdout.split('\n')[1], / \?2$/, group.stdout);
   assert.ok(!group.stdout.includes('✗'));
-  const english = output(await h.start(path.join(ROOT, 'foreman-en/hooks/session-reminder.mjs'), [], { input: JSON.stringify({ cwd: h.cwd }) }).done);
+  const english = output(await h.hook('session-reminder.mjs', { cwd: h.cwd }, { env: { FOREMAN_LANG: 'en' } }));
   assert.ok(english.hookSpecificOutput.additionalContext.includes('waiting for an answer, stopped'));
   assert.equal(output(await h.bridge(['cancel', '--run', 'input'])).dismissed, true);
 });

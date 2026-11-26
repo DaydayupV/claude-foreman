@@ -1,7 +1,7 @@
 // setup 的固定 Markdown：环境、总配置和本机模型清单，文字统一从 messages 取。
 import { isDeepStrictEqual } from 'node:util';
 import { CLAUDE_CODE, LEVELS, CONFIRM_POINTS, CONFIRM_DEFAULT, MODULE_CELLS, cellList, readRawConfig } from './config.mjs';
-import { M, LANGUAGE, isObject } from './util.mjs';
+import { M, isObject } from './util.mjs';
 import { agySandboxInfo } from './adapters/agy-setup.mjs';
 
 const dash = '—';
@@ -22,7 +22,7 @@ export const environmentReport = (checks, environment, agents) => {
   for (const [name, agent] of Object.entries(checks.agents)) {
     if (!checks.summary.agents[name].used_at.length) continue;
     if (agent.type === 'codex cli' && agent.sandbox?.checked.some((item) => item.ok === false)) issues.push(`⚠ ${M.reportIssue(M.reportCodexSandbox(name), agent.fix)}`);
-    if (agent.type === 'agy cli' && agent.sandbox && !agent.sandbox.available) issues.push(`⚠ ${M.reportAgySandbox(name)}${LANGUAGE === 'en' ? '. ' : '：'}${agent.fix || agySandboxInfo(name, agent.sandbox).fix}`);
+    if (agent.type === 'agy cli' && agent.sandbox && !agent.sandbox.available) issues.push(`⚠ ${M.reportAgySandboxWithFix(name, agent.fix || agySandboxInfo(name, agent.sandbox).fix)}`);
   }
   // 没有在用的 Codex 协作方、或者没查到沙箱（没装、没登录）时，不能说沙箱正常
   // 探测不了（这个版本的 Codex 不支持，ok 为 null）也不算测过
@@ -152,14 +152,14 @@ const notes = (summary, checks) => {
       const names = summary.warnings.filter((w) => w.kind === warning.kind).map((w) => w.agent);
       rows.push(warning.kind === 'unused_agent' ? `- ℹ ${M.reportUnusedAgents(names.length, M.list(names))}` : `- ⚠ ${M.reportPlaintextKeys(M.list(names))}`);
     } else {
-      const icon = warning.kind === 'scenes_mismatch' ? '❌' : ['readonly_audited', 'shell_access', 'stale_alias', 'host_seat_infeasible', 'config_rewrite_failed'].includes(warning.kind) ? '⚠' : 'ℹ';
+      const icon = warning.kind === 'scenes_mismatch' ? '❌' : ['readonly_audited', 'shell_access', 'stale_alias', 'host_seat_infeasible', 'config_rewrite_failed', 'invalid_language', 'legacy_plugin_enabled'].includes(warning.kind) ? '⚠' : 'ℹ';
       rows.push(`- ${icon} ${M.reportSentence(warning.message)}`);
     }
   }
   return rows.length ? rows.join('\n') : M.reportNoNotes;
 };
 
-export const configReport = (cfg, summary, checks = null) => {
+export const configReport = (cfg, summary, checks = null, language = null) => {
   const { confirm } = cfg.dispatch;
   const modes = Object.values(confirm).flatMap((value) => isObject(value) ? Object.values(value) : value);
   const preset = isDeepStrictEqual(confirm, CONFIRM_DEFAULT) ? 'default'
@@ -173,6 +173,7 @@ export const configReport = (cfg, summary, checks = null) => {
     `${M.reportCellsTitle}${M.reportHeadingGap}${M.reportCellsIntro}`];
   const suffix = cfg.scenes.names.length ? M.reportDefaultScene : '';
   if (cfg.project_config) blocks.splice(2, 0, M.reportProjectConfig(cfg.project_config.path, M.list(cfg.project_config.cells)));
+  if (language) blocks.splice(1, 0, M.reportLanguage(language.locale, M.languageSource(language.source, language.detail)));
   for (const module of modules) blocks.push(M.reportModuleNames[module] + suffix, module === 'image' && !cfg.image_configured
     ? M.reportImageUnconfigured : cellTable(cfg, summary, module, checks));
   blocks.push(`${M.reportSeatsTitle}${suffix}${M.reportHeadingGap}${M.reportSeatsIntro}`, seatsTable(cfg, summary), M.reportSeatsNotes.map((text) => `- ${text}`).join('\n'));

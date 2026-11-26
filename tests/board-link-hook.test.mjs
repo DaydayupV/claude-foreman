@@ -74,7 +74,7 @@ test('网页看板开着时显示带对话 id 的链接（服务没在跑就启�
     const first = await run('s1');
     assert.equal(first.code, 0, first.stderr);
     const lock = json(lockFile);
-    assert.deepEqual(JSON.parse(first.stdout), { systemMessage: `网页看板：http://127.0.0.1:${lock.port}/${lock.token}/?level=all&lang=zh&s=s1` });
+    assert.deepEqual(JSON.parse(first.stdout), { systemMessage: `网页看板：http://127.0.0.1:${lock.port}/${lock.token}/?level=all&s=s1` });
     assert.equal((await fetch(`http://127.0.0.1:${lock.port}/${lock.token}/health`)).status, 200);
     assert.equal((await run('s1')).stdout, '');
     assert.match((await run('s2')).stdout, /&s=s2"/);
@@ -116,9 +116,9 @@ test('网页看板开着时显示带对话 id 的链接（服务没在跑就启�
     assert.equal(blocked.code, 0, blocked.stderr);
     const out = JSON.parse(blocked.stdout);
     assert.equal(out.decision, 'block');
-    assert.ok(out.reason.includes(`[网页看板](http://127.0.0.1:${lock.port}/${lock.token}/?level=all&lang=zh&s=s1)`), out.reason);
+    assert.ok(out.reason.includes(`[网页看板](http://127.0.0.1:${lock.port}/${lock.token}/?level=all&s=s1)`), out.reason);
     assert.equal((await stop(true)).stdout, '');
-    say('assistant', [{ type: 'text', text: `已派出：gpt-6-astra low · [网页看板](http://127.0.0.1:${lock.port}/${lock.token}/?level=all&lang=zh&s=s1)` }]);
+    say('assistant', [{ type: 'text', text: `已派出：gpt-6-astra low · [网页看板](http://127.0.0.1:${lock.port}/${lock.token}/?level=all&s=s1)` }]);
     assert.equal((await stop()).stdout, '');
     // 链接之后又派出一次、没再写：照样拦；新的一轮（完成通知唤醒）里没派出，不拦；前台跑的派出不拦
     tool(`node "${cli}" resume --run r1 --level simple`, true);

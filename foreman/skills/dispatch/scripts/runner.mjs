@@ -5,7 +5,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { RUNS_ROOT, CLAUDE_SESSION, announceBoard, withBoardUrl, registerRun, concurrentExecRuns, absolute, isCancelled, cancelSource, saveMeta, metaWriteWarning, readMeta } from './records.mjs';
 import { makeTracker } from './tracker.mjs';
 import { computeReviewMaterial } from './review-scope.mjs';
-import { M, LANGUAGE, die, notice, relativePath, pathKey, modelOf, replaceFile, killTree, looksLikeQuestion, looksLikeInputPrompt, looksLikeFinalQuestion, needsDecision } from './util.mjs';
+import { M, die, notice, relativePath, pathKey, modelOf, replaceFile, killTree, looksLikeQuestion, looksLikeInputPrompt, looksLikeFinalQuestion, needsDecision } from './util.mjs';
 import { D, modelLabel } from './format.mjs';
 import { costOf, loadPrices } from './prices.mjs';
 
@@ -434,7 +434,7 @@ async function execute(ctx, { run: runAgent, stats: sessionStats = () => null, d
         const files = [...outsideCwd.values()].sort((a, b) => Number(a.in_scope) - Number(b.in_scope));
         changes.outside_cwd = files.slice(0, 30);
         changes.outside_cwd_total = files.length;
-        const listed = (list) => M.list(list.slice(0, 30).map(shownPath)) + (list.length > 30 ? (LANGUAGE === 'en' ? ` and ${list.length - 30} more` : ` 等 ${list.length} 个`) : '');
+        const listed = (list) => M.list(list.slice(0, 30).map(shownPath)) + (list.length > 30 ? M.outsideCwdMore(list.length, 30) : '');
         const outsideScope = files.filter((f) => !f.in_scope).map((f) => f.path), inScope = files.filter((f) => f.in_scope).map((f) => f.path);
         if (outsideScope.length) warnings.push(M.wroteOutsideCwd(modelShown, listed(outsideScope)));
         if (inScope.length) notes.push(M.outsideCwdInScope(modelShown, listed(inScope)));

@@ -35,12 +35,12 @@ function startServer(h, children, options = {}, script = path.join(boardDir, 'se
 }
 const ready = (child) => poll(() => child.stdout.includes('board: http://'), '看板开始监听');
 
-test('buildId 按固定文件内容计算，跳过缺失文件且不受插件语言影响', (t) => {
+test('buildId 按固定文件内容计算，跳过缺失文件且不受用户语言影响', (t) => {
   const h = sandbox(t), dir = path.join(h.home, 'build');
   write(path.join(dir, 'index.html'), 'page');
   assert.equal(buildId(dir), createHash('sha256').update('page').digest('hex').slice(0, 16));
-  write(path.join(dir, 'language.json'), { language: 'en' });
   const before = buildId(dir);
+  h.config({ ...baseConfig(), language: 'en' });
   assert.equal(buildId(dir), before);
   write(path.join(dir, 'server.mjs'), 'server');
   assert.equal(buildId(dir), createHash('sha256').update('pageserver').digest('hex').slice(0, 16));

@@ -4,19 +4,17 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveLanguage } from './language.mjs';
 import { MESSAGES } from './messages.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-// 输出语言由插件自带的 language.json 决定（中文插件 zh，英文插件 en），测试时可用环境变量 FOREMAN_LANG 覆盖。
-const LANGUAGE = process.env.FOREMAN_LANG || process.env.CODEX_BRIDGE_LANG || (() => {
-  try { return JSON.parse(fs.readFileSync(path.join(HERE, 'language.json'), 'utf8')).language; } catch { return 'zh'; }
-})();
-const M = MESSAGES[LANGUAGE] || MESSAGES.zh;
+const resolvedLanguage = resolveLanguage();
+const M = MESSAGES[resolvedLanguage.language];
 // 启动时和带 --cwd 时各读一次配置，同一条提示在一次运行里只打印一次。
 const noticed = new Set();
 const notice = (msg) => { if (!noticed.has(msg)) { noticed.add(msg); process.stderr.write(`foreman: ${msg}\n`); } };
 // 语言要在提示文字之前确定，所以旧变量名的提示放到这里补上。
-if (!process.env.FOREMAN_LANG && process.env.CODEX_BRIDGE_LANG) notice(M.legacyEnv('CODEX_BRIDGE_LANG', 'FOREMAN_LANG'));
+if (resolvedLanguage.source === 'env' && resolvedLanguage.detail === 'CODEX_BRIDGE_LANG') notice(M.legacyEnv('CODEX_BRIDGE_LANG', 'FOREMAN_LANG'));
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 function readJson(file) {
@@ -154,7 +152,7 @@ export function outsideLinks(root, limit = DEFAULT_LINK_SCAN_LIMIT, skip = []) {
 }
 
 function focusFiles(files) {
-  return files.length ? `\n\n${M.focusFiles(files.map((f) => `- ${f.shown}${f.range ? (LANGUAGE === 'en' ? ` (lines ${f.range[0]}–${f.range[1]})` : `（第 ${f.range[0]}–${f.range[1]} 行）`) : ''}`).join('\n'))}` : '';
+  return files.length ? `\n\n${M.focusFiles(files.map((f) => `- ${f.shown}${f.range ? M.focusFileRange(...f.range) : ''}`).join('\n'))}` : '';
 }
 
 const binCommand = (bin) => /\.[cm]?js$/i.test(bin) ? { file: process.execPath, pre: [bin] } : { file: bin, pre: [] };
@@ -466,4 +464,4 @@ function wrapWidth(s, width) {
   return lines;
 }
 
-export { retryBusy, replaceFile, HERE, LANGUAGE, M, notice, isObject, readJson, die, need, resolveDir, readBrief, MAX_MATERIAL_CHARS, readAttachments, readImages, filesOutside, focusFiles, binCommand, pathCommand, npmEntry, isGitRepo, pidAlive, pidExists, processStartTimes, processStartedAt, killTreeIfSame, killTree, relativePath, pathKey, RECONNECT, isReconnect, sleep, clip, oneLine, plainCommand, isAscii, modelOf, agentTypeOf, looksLikeQuestion, looksLikeInputPrompt, looksLikeFinalQuestion, needsDecision, closestMatches, charWidth, textWidth, fitWidth, wrapWidth };
+export { retryBusy, replaceFile, HERE, M, notice, isObject, readJson, die, need, resolveDir, readBrief, MAX_MATERIAL_CHARS, readAttachments, readImages, filesOutside, focusFiles, binCommand, pathCommand, npmEntry, isGitRepo, pidAlive, pidExists, processStartTimes, processStartedAt, killTreeIfSame, killTree, relativePath, pathKey, RECONNECT, isReconnect, sleep, clip, oneLine, plainCommand, isAscii, modelOf, agentTypeOf, looksLikeQuestion, looksLikeInputPrompt, looksLikeFinalQuestion, needsDecision, closestMatches, charWidth, textWidth, fitWidth, wrapWidth };

@@ -7,17 +7,17 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { legacyPluginEnabled } from '../skills/dispatch/scripts/command-migration.mjs';
+import { instructionsDir, resolveLanguage, userConfigFile } from '../skills/dispatch/scripts/language.mjs';
+import { MESSAGES } from '../skills/dispatch/scripts/messages.mjs';
 import { isObject, processStartTimes } from '../skills/dispatch/scripts/util.mjs';
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-const SCRIPTS = path.join(HERE, '..', 'skills', 'dispatch', 'scripts');
 const HOME_DIR = path.join(os.homedir(), '.claude', 'foreman');
 const LEGACY_CONFIG = process.env.CODEX_BRIDGE_CONFIG || path.join(os.homedir(), '.claude', 'codex-bridge.json');
 // 装好 foreman 后脚本还没运行过时，新位置还是空的，先读改名前（codex-bridge）的文件；脚本第一次运行时会把它们搬过来。
 const pick = (file, legacy) => (fs.existsSync(file) || !fs.existsSync(legacy) ? file : legacy);
 const CUSTOM_CONFIG = process.env.FOREMAN_CONFIG || process.env.CODEX_BRIDGE_CONFIG;
-const USER_CONFIG = CUSTOM_CONFIG || path.join(HOME_DIR, 'config.json');
+const USER_CONFIG = userConfigFile();
 const READ_CONFIG = CUSTOM_CONFIG || pick(USER_CONFIG, LEGACY_CONFIG);
 const USER_PREFS = pick(path.join(path.dirname(READ_CONFIG), 'preferences.md'), path.join(path.dirname(LEGACY_CONFIG), 'codex-bridge.md'));
 const MODEL_NOTES = path.join(path.dirname(USER_CONFIG), 'models.md');
@@ -70,13 +70,13 @@ ${startReminder}
     firstUse: (file) => `用户还没有用过本插件（没有配置文件 ${file}）。在合适的时候用一句话建议用户运行 /foreman:setup：它会检测本机有哪些工具（Codex、opencode、pi、agy、CodeBuddy、API key），列出能用的模型，按用户的选择配好由谁讨论、执行和审查。`,
   },
   en: {
-    noAgentsReminder: (file) => `The foreman-en plugin is enabled, but the config (${file}) has no agents yet, so Claude does hands-on work, reviews and discussions itself. At a suitable moment, suggest in one sentence that the user run /foreman-en:setup to add Codex, opencode, pi, agy, CodeBuddy or API models.`,
+    noAgentsReminder: (file) => `The foreman plugin is enabled, but the config (${file}) has no agents yet, so Claude does hands-on work, reviews and discussions itself. At a suitable moment, suggest in one sentence that the user run /foreman:setup to add Codex, opencode, pi, agy, CodeBuddy or API models.`,
     startAllAuto: 'Start handoffs, discussions and reviews on your own directly (the user config asks for no confirmation before starting), and once started, say so to the user in one sentence of reply text.',
     startAllAsk: 'Before starting a handoff, discussion or review on your own, ask the user whether to go ahead (the user config asks for confirmation before starting); do what the user names directly.',
     startMixed: (list) => `Before starting a handoff, discussion or review on your own, ask the user first where the user config's confirmation before starting (dispatch.confirm) says so: ${list}; start the rest directly and say so in one sentence of reply text; do what the user names directly.`,
     startPart: (module, mode) => `${({ discuss: 'discussions', run: 'handoffs', review: 'reviews' })[module]} ${({ ask: 'every time', simple: 'at level 1 and up', normal: 'at level 2 and up', complex: 'at level 3' })[mode]}`,
     startSeparator: ', ',
-    intro: (startReminder, imageAuto) => `The foreman-en plugin is enabled. At these three moments, load the \`foreman-en:dispatch\` skill first (no need to load it again while its content is still in context), use its levels to decide whether this stage is level 0 (you handle it yourself without calling the script) or levels 1–3 (it goes to whoever the config says), and at levels 1–3 read the files it names:
+    intro: (startReminder, imageAuto) => `The foreman plugin is enabled. At these three moments, load the \`foreman:dispatch\` skill first (no need to load it again while its content is still in context), use its levels to decide whether this stage is level 0 (you handle it yourself without calling the script) or levels 1–3 (it goes to whoever the config says), and at levels 1–3 read the files it names:
 1. Before giving design suggestions, research directions, technology choices or plans, including when the user only asks for advice.
 2. Before starting hands-on coding work (implementing features, bulk changes, scripts, refactoring, bug fixes, performance work, and so on, including the moment the user agrees you can start changing code), and when an image needs to be generated or edited, or illustrated content such as characters, scenes or illustrated icons has to be drawn (even when the deliverable is SVG, HTML, canvas or an animation). ${imageAuto ? 'Graphics go through the image module: before work starts on each new graphic deliverable, pick the route yourself (the user config sets dispatch.confirm.image to auto), state the route and why in your reply and go ahead (image.md lists when to still stop and ask), and never generate images through run.' : 'Graphics go through the image module: before work starts on each new graphic deliverable, have the user choose the route in a pop-up (even when the start points are set not to ask), and never generate images through run.'}
 3. Before delivering changes, whether an agent or you made them.
@@ -91,7 +91,7 @@ Keep using the project's own domain skills as usual: domain skills say how to do
     unfinishedRun: (m, status) => `- ${m.id} | ${m.mode} | ${m.title || '-'} | ${status}`,
     unfinishedStatuses: { interrupted: 'the dispatcher exited, no result', quota_exhausted: 'quota used up', stalled: 'stuck and stopped', timeout: 'timed out and stopped', needs_input: 'waiting for an answer, stopped' },
     unfinishedFooter: "Use status --run <run_id> for details, then decide whether to resume, start over or drop it. Once the user drops one, or it has been handled another way, run cancel --run <run_id> to mark it handled so it isn't listed again. If the user hasn't brought it up, mention it to them briefly at a suitable moment.",
-    firstUse: (file) => `The user hasn't used this plugin yet (there's no config file ${file}). At a suitable moment, suggest in one sentence that they run /foreman-en:setup: it detects which tools this machine has (Codex, opencode, pi, agy, CodeBuddy, API keys), lists the models available, and sets up who discusses, does and reviews the work the way the user chooses.`,
+    firstUse: (file) => `The user hasn't used this plugin yet (there's no config file ${file}). At a suitable moment, suggest in one sentence that they run /foreman:setup: it detects which tools this machine has (Codex, opencode, pi, agy, CodeBuddy, API keys), lists the models available, and sets up who discusses, does and reviews the work the way the user chooses.`,
   },
 };
 
@@ -136,12 +136,22 @@ let input = '';
 process.stdin.setEncoding('utf8');
 process.stdin.on('data', (chunk) => { input += chunk; });
 process.stdin.on('end', () => {
-  let cwd = null;
-  try { cwd = JSON.parse(input).cwd || null; } catch { /* 没有输入时只带用户级偏好 */ }
+  let event;
+  try { event = JSON.parse(input); } catch { /* 没有输入时只带用户级偏好 */ }
+  const cwd = typeof event?.cwd === 'string' ? event.cwd : null;
 
-  const language = readJson(path.join(SCRIPTS, 'language.json'))?.language || 'zh';
-  const t = REMINDERS[language] || REMINDERS.zh;
+  const { setting, language, locale, source, detail } = resolveLanguage({ configFile: USER_CONFIG });
+  const t = REMINDERS[language];
   const config = readJson(READ_CONFIG);
+  const header = [`foreman language: ${locale} · instructions: ${instructionsDir(locale)}${path.sep}`];
+  const userMessages = [];
+  if (event?.source === 'compact') header.push(MESSAGES[language].sessionCompact);
+  if (setting === null && (!fs.existsSync(USER_CONFIG) || isObject(config))) {
+    const languageNotice = (m) => m.sessionLanguage(locale, m.languageSource(source, detail));
+    header.push(languageNotice(MESSAGES[language]));
+    userMessages.push(languageNotice(MESSAGES.en), languageNotice(MESSAGES.zh));
+  }
+  if (legacyPluginEnabled(cwd)) userMessages.push(MESSAGES.en.warnLegacyPlugin, MESSAGES.zh.warnLegacyPlugin);
   // 只认用户配置，写法不合法时按缺省处理。
   const { starts, image } = resolveConfirm(config?.dispatch?.confirm);
   const needsConfirm = starts.filter(([, mode]) => mode !== 'auto');
@@ -151,7 +161,7 @@ process.stdin.on('end', () => {
 
   const legacyAgent = config && ['auto_dispatch', 'codex_bin', 'model', 'max_parallel', 'sandbox', 'approval'].some((key) => Object.hasOwn(config, key));
   const noAgents = config && !Object.keys(config.agents || {}).length && !legacyAgent;
-  const parts = [noAgents ? t.noAgentsReminder(READ_CONFIG) : t.intro(startReminder, image === 'auto')];
+  const parts = [header.join('\n'), noAgents ? t.noAgentsReminder(READ_CONFIG) : t.intro(startReminder, image === 'auto')];
   // 配置文件在脚本第一次运行时生成，没有它说明用户还没真正用过插件。
   if (!fs.existsSync(READ_CONFIG)) parts.push(t.firstUse(READ_CONFIG));
   const files = [[USER_PREFS, t.prefsUser]];
@@ -167,7 +177,8 @@ process.stdin.on('end', () => {
   // 新键存在就以它为准（写成 null 表示用默认目录），没有新键才看迁移前的旧键。
   const runsDir = config?.dispatch && Object.hasOwn(config.dispatch, 'runs_dir') ? config.dispatch.runs_dir : config?.runs_dir;
   const runsRoot = process.env.FOREMAN_RUNS_DIR || process.env.CODEX_RUNS_DIR || runsDir || pick(path.join(HOME_DIR, 'runs'), path.join(os.homedir(), '.claude', 'codex-runs'));
-  const unfinished = unfinishedRuns(runsRoot, cwd);
+  let unfinished = [];
+  try { unfinished = unfinishedRuns(runsRoot, cwd); } catch { /* 记录目录读不了时仍输出会话提醒 */ }
   if (unfinished.length) parts.push([
     t.unfinishedHeading,
     ...unfinished.map((m) => t.unfinishedRun(m, t.unfinishedStatuses[m.status])),
@@ -175,6 +186,7 @@ process.stdin.on('end', () => {
   ].join('\n'));
 
   process.stdout.write(JSON.stringify({
+    ...(userMessages.length ? { systemMessage: userMessages.join('\n') } : {}),
     hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: parts.join('\n\n') },
   }));
 });

@@ -8,7 +8,7 @@ import { SCHEMA, DISCUSS_SCHEMA, REVIEW_SCHEMA } from '../config.mjs';
 import { MAX_REVIEW_CHARS, reviewPatchText } from '../review-scope.mjs';
 import { newRunDir, isCancelled, cancelSource, announceBoard } from '../records.mjs';
 import { startRun, finishDiscussion, execute, eventWriter, runLimits, reportWithRepair, spawnCli, validateSchema } from '../runner.mjs';
-import { M, LANGUAGE, die, isObject, binCommand, pathCommand, npmEntry, killTree, readAttachments, filesOutside, scanLinks, resolveRealPath, focusFiles, relativePath, closestMatches } from '../util.mjs';
+import { M, die, isObject, binCommand, pathCommand, npmEntry, killTree, readAttachments, filesOutside, scanLinks, resolveRealPath, focusFiles, relativePath, closestMatches } from '../util.mjs';
 import { D, modelLabel, toolLabel } from '../format.mjs';
 
 function opencodeCommand(agent) {
@@ -190,7 +190,7 @@ function opencodeWriteRules(cwd) {
 
 function writeRuleList(paths) {
   const more = paths.length - 10;
-  const rest = more > 0 ? (LANGUAGE === 'en' ? ` and ${more} more` : ` 等 ${more} 个`) : '';
+  const rest = more > 0 ? M.listMore(more) : '';
   return M.list(paths.slice(0, 10)) + rest;
 }
 
@@ -579,7 +579,7 @@ async function checkOpencodeAgent(name, agent, variants = [], catalog = () => op
   if (unavailable.length) {
     out.ok = false;
     out.error = unavailable[0].error;
-    const where = (v) => LANGUAGE === 'en' ? `${v.variant} (${M.list(v.used_at)})` : `${v.variant}（${M.list(v.used_at)}）`;
+    const where = (v) => M.opencodeVariantAt(v.variant, M.list(v.used_at));
     // 清单里没有的档位：告诉用户能写哪些。清单里有、请求却失败的：档位没写错，转告真实的报错。
     // 读不到清单的：默认请求能通、只有带档位的失败，多半是档位不支持。
     const notListed = unavailable.filter((v) => v.supported && !v.supported.includes(v.variant));
@@ -589,7 +589,7 @@ async function checkOpencodeAgent(name, agent, variants = [], catalog = () => op
       notListed.length && M.fixEffortUnsupported(name, M.list(notListed.map((v) => M.effortAt(v.variant, M.list(v.used_at), v.model, v.supported.length ? M.list(v.supported) : M.noEfforts)))),
       listedFailed.length && M.fixOpencodeVariantFailed(name, M.list(listedFailed.map(where)), listedFailed[0].error),
       unknown.length && M.fixOpencodeVariant(name, M.list(unknown.map(where))),
-    ].filter(Boolean).join(LANGUAGE === 'en' ? '; ' : '；');
+    ].filter(Boolean).join(M.clauseSeparator);
   }
   return finish();
 }

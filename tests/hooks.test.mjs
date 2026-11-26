@@ -6,12 +6,7 @@ import { once } from 'node:events';
 import { pathToFileURL } from 'node:url';
 import { sandbox, output, write, seedRun, ROOT } from './helpers.mjs';
 
-// 在源脚本里切换语言，英文镜像由最终同步步骤更新。
-const reminder = (h, language) => h.start(h.write('reminder-language.mjs', `import fs from 'node:fs';
-const read = fs.readFileSync;
-fs.readFileSync = (file, ...args) => file === ${JSON.stringify(path.join(ROOT, 'foreman/skills/dispatch/scripts/language.json'))}
-  ? ${JSON.stringify(JSON.stringify({ language }))} : read(file, ...args);
-await import(${JSON.stringify(pathToFileURL(path.join(ROOT, 'foreman/hooks/session-reminder.mjs')).href)});`), [], { input: JSON.stringify({ cwd: h.cwd }) }).done;
+const reminder = (h, language) => h.hook('session-reminder.mjs', { cwd: h.cwd }, { env: { FOREMAN_LANG: language } });
 
 const startText = {
   zh: {
@@ -111,28 +106,29 @@ for (const lang of ['zh', 'en']) test(`会话提醒按开始前确认配置选�
 
 for (const lang of ['zh', 'en']) test(`图像会话提醒只认用户的 auto，项目配置和偏好不能开启 (${lang})`, async (t) => {
   const h = sandbox(t), context = async () => output(await reminder(h, lang)).hookSpecificOutput.additionalContext;
+  const reminderText = async () => (await context()).split('\n\n')[1];
   const ask = lang === 'zh'
     ? '图形内容走图像模块：每个新的图形交付物开工前先弹窗让用户选路线（开始前节点设成不问也要弹），不用 run 出图。'
     : 'Graphics go through the image module: before work starts on each new graphic deliverable, have the user choose the route in a pop-up (even when the start points are set not to ask), and never generate images through run.';
   const auto = lang === 'zh'
     ? '图形内容走图像模块：每个新的图形交付物开工前，按用户配置的 dispatch.confirm.image=auto 由你选路线，在回复正文写明路线和理由后直接开工（仍要停下来问的情况见 image.md），不用 run 出图。'
     : 'Graphics go through the image module: before work starts on each new graphic deliverable, pick the route yourself (the user config sets dispatch.confirm.image to auto), state the route and why in your reply and go ahead (image.md lists when to still stop and ask), and never generate images through run.';
-  const baseline = await context(); assert.ok(baseline.includes(ask));
+  const baseline = await reminderText(); assert.ok(baseline.includes(ask));
   h.write('.claude/foreman.json', { dispatch: { confirm: { image: 'auto' } } });
-  assert.equal(await context(), baseline);
+  assert.equal(await reminderText(), baseline);
   write(path.join(path.dirname(h.userConfig), 'preferences.md'), 'dispatch.confirm.image=auto');
   h.write('.claude/foreman.md', 'dispatch.confirm.image=auto');
-  assert.equal((await context()).split('\n\n')[0], baseline);
+  assert.equal(await reminderText(), baseline);
   const c = h.config(); c.dispatch.confirm = { image: true }; h.config(c);
-  assert.equal((await context()).split('\n\n')[0], baseline);
+  assert.equal(await reminderText(), baseline);
   c.dispatch.confirm.image = 'auto'; h.config(c);
-  const automatic = (await context()).split('\n\n')[0];
+  const automatic = await reminderText();
   assert.ok(automatic.includes(auto));
   assert.ok(automatic.includes(startText[lang].auto));
   assert.equal(automatic.includes(lang === 'zh' ? '开始前节点设成不问也要弹' : 'even when the start points are set not to ask'), false);
   assert.equal(automatic.replace(auto, ask), baseline);
   c.dispatch.confirm = 'auto'; h.config(c);
-  assert.equal((await context()).split('\n\n')[0], automatic);
+  assert.equal(await reminderText(), automatic);
 });
 
 test('confirm 有非法值或未知键时，图像照常询问，start 按默认值补齐', async (t) => {

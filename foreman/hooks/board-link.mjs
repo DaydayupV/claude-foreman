@@ -13,14 +13,14 @@
 
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveLanguage, userConfigFile } from '../skills/dispatch/scripts/language.mjs';
 import { base, splitSegments, stripHeredocs, tokensOf } from './shell-words.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SCRIPT = path.join(HERE, '..', 'skills', 'dispatch', 'scripts', 'cli.mjs');
-const USER_CONFIG = process.env.FOREMAN_CONFIG || path.join(os.homedir(), '.claude', 'foreman', 'config.json');
+const USER_CONFIG = userConfigFile();
 const DISPATCH = new Set(['run', 'resume', 'discuss', 'review', 'image']);
 const MESSAGES = {
   zh: (url) => `网页看板：${url}`,
@@ -33,7 +33,7 @@ const STOP_REASONS = {
 };
 
 const unquote = (s) => String(s ?? '').replace(/^["']|["']$/g, '');
-const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
+const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')); } catch { return null; } };
 const absolute = (p) => /^(?:[a-z]:[\\/]|[\\/])/i.test(p);
 // 把引用换成同一条命令里赋过的字面值。没赋过值的引用（$HOME、${CLAUDE_PLUGIN_ROOT} 这类环境变量）原样留着：
 // 路径后半段是字面的 dispatch/scripts/cli.mjs 时照样认得出。单引号里的不展开
@@ -186,6 +186,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   process.stdin.on('end', () => {
     let event;
     try { event = JSON.parse(input); } catch { process.exit(0); }
+    if (!event || typeof event !== 'object') process.exit(0);
     // 用户发了新消息：清掉这个对话的标记，下次派出再显示。这时不输出任何东西。
     // 后台任务的完成通知这类自动送进来的消息也会触发 UserPromptSubmit，它们不算新消息
     if (event.hook_event_name === 'UserPromptSubmit') {
@@ -201,16 +202,15 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     if (!found) process.exit(0);
     const configFile = found.config || USER_CONFIG;
     if (!webOn(configFile)) process.exit(0);
-    let lang = 'zh';
-    try { lang = JSON.parse(fs.readFileSync(path.join(path.dirname(SCRIPT), 'language.json'), 'utf8')).language; } catch { /* 用默认 */ }
+    const { language } = resolveLanguage({ configFile });
     if (stop) {
-      process.stdout.write(JSON.stringify({ decision: 'block', reason: (STOP_REASONS[lang] || STOP_REASONS.zh)(boardUrl(configFile, event.session_id)) }));
+      process.stdout.write(JSON.stringify({ decision: 'block', reason: STOP_REASONS[language](boardUrl(configFile, event.session_id)) }));
       process.exit(0);
     }
     const claimed = claimShow(event.session_id, Date.now());
     if (!claimed) process.exit(0);
     const url = boardUrl(configFile, event.session_id);
-    if (url) process.stdout.write(JSON.stringify({ systemMessage: (MESSAGES[lang] || MESSAGES.zh)(url) }));
+    if (url) process.stdout.write(JSON.stringify({ systemMessage: MESSAGES[language](url) }));
     // 没拿到链接时删掉自己抢到的标记，下次派出照样显示
     else if (typeof claimed === 'string') { try { fs.rmSync(claimed, { force: true }); } catch { /* 下次照样试 */ } }
     process.exit(0);

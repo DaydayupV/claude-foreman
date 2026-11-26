@@ -5,9 +5,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { formatConfigText, isOneLine } from './config-layout.mjs';
+import { findLegacyCommands, legacyPluginEnabled, replaceLegacyCommands } from './command-migration.mjs';
+import { formatConfigText, isOneLine, setLanguageText } from './config-layout.mjs';
+import { instructionsDir, normalizeLanguage, resolveLanguage, userConfigFile } from './language.mjs';
 import { acquireLockSync } from './locks.mjs';
-import { HERE, M, die, need, notice, resolveDir, readBrief, isGitRepo, isAscii, agentTypeOf, closestMatches, pathKey, pidExists, sleep } from './util.mjs';
+import { MESSAGES } from './messages.mjs';
+import { HERE, M, die, need, notice, resolveDir, readBrief, isGitRepo, isObject, isAscii, agentTypeOf, closestMatches, pathKey, pidExists, sleep } from './util.mjs';
 
 // 只输出结果的子命令接到 head 这类提前关掉管道的命令上时，写 stdout 会抛 EPIPE：读的一方已经够了，安静退出，
 // 不打 Node 的堆栈。会派活、会改记录的子命令不这样处理（中途退出会丢掉收尾）
@@ -21,7 +24,7 @@ if (['status', 'stats', 'config', 'tiers'].includes(process.argv[2])) {
 }
 
 // 不带值的选项；其余选项都把下一个参数当作它的值。
-const FLAGS = new Set(['uncommitted', 'no-snapshot', 'verbose', 'no-intro', 'snap', 'vector', 'allow-edge', 'author', 'stop', 'all', 'reprobe', 'check', 'no-backup', 'write']);
+const FLAGS = new Set(['uncommitted', 'no-snapshot', 'verbose', 'no-intro', 'snap', 'vector', 'allow-edge', 'author', 'stop', 'all', 'reprobe', 'check', 'no-backup', 'write', 'json']);
 
 // --help（或 -h）只打印这一条子命令的用法（assets 可以带动作），退出码 0。和 parseArgs 一样走一遍参数，
 // 写在某个选项的值里的（比如 --title --help、--title -h）不算。
@@ -41,11 +44,13 @@ function helpText([cmd, ...rest]) {
 }
 const HELP = helpText(process.argv.slice(2));
 if (HELP) { process.stdout.write(`${HELP}\n`); process.exit(0); }
-if (['layout', 'confirm'].includes(process.argv[2])) {
+if (['layout', 'confirm', 'language', 'rename-commands'].includes(process.argv[2])) {
   try {
     const { cmd, opts } = parseArgs(process.argv.slice(2));
     if (cmd === 'layout') cmdLayout(opts);
-    else await cmdConfirm(opts);
+    else if (cmd === 'confirm') await cmdConfirm(opts);
+    else if (cmd === 'language') await cmdLanguage(opts);
+    else cmdRenameCommands(opts);
   } catch (e) { die(e.message); }
   process.exit(0);
 }
@@ -75,8 +80,9 @@ if (CONFIG) records.initializeRecords(CONFIG);
 const { RUNS_ROOT, CLAUDE_SESSION, findRun, isRunning } = records; // 记录目录在 initializeRecords 之后才定下来
 
 // summary.mjs 保持只读，新增配置提醒在 config/check 共用的出口补齐。
-function buildSummary(cfg, adapters, checks = null, keepBackup = null) {
+function buildSummary(cfg, adapters, checks, keepBackup, language) {
   const summary = summarize(cfg, adapters, checks, keepBackup);
+  if (language.invalid) summary.warnings.push({ kind: 'invalid_language', file: USER_CONFIG, message: M.warnInvalidLanguage(USER_CONFIG) });
   if (cfg.scenes.problems.length) summary.warnings.push({ kind: 'scenes_mismatch', problems: cfg.scenes.problems, message: M.scenesProblem(M.list(cfg.scenes.problems)) });
   const unused = cfg.scenes.names.filter((scene) => !Object.hasOwn(cfg.scene_modules, scene));
   if (unused.length) summary.warnings.push({ kind: 'scenes_unused', message: M.scenesNoBlock(M.list(unused)) });
@@ -273,24 +279,35 @@ async function cmdReview(o) {
   return adapters[profile.agent.type].execute({ cfg, ...profile, mode: 'review', kind: 'review', cwd, brief, git, reviewTarget: target, reviewScope, title: o.title, opts: o });
 }
 
-function rewriteConfigInPlace(file, text, value, backupKind) {
+function acquireConfigLock(file) {
+  const lock = `${file}.structure.lock`;
+  return acquireLockSync(`${lock}.gen`, { waitMs: 10000, legacy: { base: lock, format: 'pid' }, busy: ({ file, pid }) => { throw new Error(M.configLockTimeout(file, pid)); } });
+}
+
+function backupFile(file, kind) {
+  // 本地时间，和任务 id、setup 的备份一样
+  const d = new Date(), p = (n) => String(n).padStart(2, '0');
+  const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+  let backup = `${file}.${kind}-${stamp}.bak`;
+  if (fs.existsSync(backup)) backup += `-${Date.now()}-${process.pid}`;
+  fs.copyFileSync(file, backup, fs.constants.COPYFILE_EXCL);
+  return backup;
+}
+
+function rewriteConfigInPlace(file, text, value, backupKind, nextText = formatConfigText(value)) {
+  // 先以读写方式打开：打不开时文件没动过，直接报写不了，不走下面的恢复，也不留备份。
+  let fd;
+  try { fd = fs.openSync(file, 'r+'); } catch (e) { throw new Error(M.configWriteBlocked(file, e.message)); }
   let backup = null;
-  if (backupKind) {
-    // 本地时间，和任务 id、setup 的备份一样
-    const d = new Date(), p = (n) => String(n).padStart(2, '0');
-    const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
-    backup = `${file}.${backupKind}-${stamp}.bak`;
-    if (fs.existsSync(backup)) backup += `-${Date.now()}-${process.pid}`;
-    fs.copyFileSync(file, backup, fs.constants.COPYFILE_EXCL);
-  }
+  try { if (backupKind) backup = backupFile(file, backupKind); } catch (e) { fs.closeSync(fd); throw e; }
   // 在原文件上直接写，保留单独设置的访问控制（Windows ACL）、属主和权限。
-  const save = (content) => {
-    const buf = Buffer.from(content, 'utf8'), fd = fs.openSync(file, 'r+');
-    try { fs.writeSync(fd, buf, 0, buf.length, 0); fs.ftruncateSync(fd, buf.length); fs.fsyncSync(fd); }
-    finally { fs.closeSync(fd); }
+  const writeTo = (n, content) => {
+    const buf = Buffer.from(content, 'utf8');
+    fs.writeSync(n, buf, 0, buf.length, 0); fs.ftruncateSync(n, buf.length); fs.fsyncSync(n);
   };
+  const save = (content) => { const n = fs.openSync(file, 'r+'); try { writeTo(n, content); } finally { fs.closeSync(n); } };
   try {
-    save(formatConfigText(value));
+    try { writeTo(fd, nextText); } finally { fs.closeSync(fd); }
     let matches = false;
     try { matches = isDeepStrictEqual(JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')), value); } catch {}
     if (!matches) throw new Error(M.layoutMismatch(file));
@@ -304,7 +321,7 @@ function rewriteConfigInPlace(file, text, value, backupKind) {
 }
 
 function cmdLayout(o) {
-  const user = process.env.FOREMAN_CONFIG || process.env.CODEX_BRIDGE_CONFIG || path.join(os.homedir(), '.claude', 'foreman', 'config.json');
+  const user = userConfigFile();
   const files = [{ file: user, kind: 'user' }];
   if (o.cwd) {
     // 和 config.mjs 的 projectFile 一样：新文件名不存在时认旧文件名
@@ -321,10 +338,9 @@ function cmdLayout(o) {
     return { ...info, text, value, one_line: isOneLine(text), changed: false, backup: null };
   });
   let items = readFiles(), held;
-  const lock = `${user}.structure.lock`;
   try {
     if (!o.check && items.some((item) => !item.one_line)) {
-      held = acquireLockSync(`${lock}.gen`, { waitMs: 10000, legacy: { base: lock, format: 'pid' }, busy: ({ file, pid }) => { throw new Error(M.configLockTimeout(file, pid)); } });
+      held = acquireConfigLock(user);
       items = readFiles();
       for (const item of items) {
         if (item.one_line) continue;
@@ -339,7 +355,7 @@ function cmdLayout(o) {
 
 async function cmdConfirm(o) {
   // 显式指定当前用户配置，避免加载 config.mjs 时顺带迁移旧文件。
-  process.env.FOREMAN_CONFIG ||= process.env.CODEX_BRIDGE_CONFIG || path.join(os.homedir(), '.claude', 'foreman', 'config.json');
+  process.env.FOREMAN_CONFIG ||= userConfigFile();
   const { USER_CONFIG: file, CONFIRM_DEFAULT, isConfirmObject, resolveConfirm } = await import('./config.mjs');
   const read = () => {
     if (!fs.existsSync(file)) throw new Error(M.confirmNoConfig(file));
@@ -373,8 +389,7 @@ async function cmdConfirm(o) {
   };
   let current = read();
   if (o.write && current.result.changed) {
-    const lock = `${file}.structure.lock`;
-    const held = acquireLockSync(`${lock}.gen`, { waitMs: 10000, legacy: { base: lock, format: 'pid' }, busy: ({ file, pid }) => { throw new Error(M.configLockTimeout(file, pid)); } });
+    const held = acquireConfigLock(file);
     try {
       current = read();
       const { text, raw, dispatch, result } = current;
@@ -395,9 +410,58 @@ async function cmdConfirm(o) {
   process.stdout.write(JSON.stringify(current.result, null, 2) + '\n');
 }
 
+async function cmdLanguage(o) {
+  const file = userConfigFile();
+  // setup 第一步就要写语言，接着第 7 步改配置时会自己备份：它传 --no-backup，免得同一次 setup 里多出一份"旧备份"。
+  let backup = null;
+  if (o.set !== undefined) {
+    const setting = normalizeLanguage(o.set);
+    if (!setting) throw new Error(M.languageSetInvalid(o.set));
+    let initialize;
+    if (!fs.existsSync(file)) {
+      const { ensureUserConfig } = await import('./config.mjs');
+      const { adapters } = await import('./adapters/index.mjs');
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      initialize = () => ensureUserConfig(adapters);
+    }
+    const held = acquireConfigLock(file);
+    try {
+      initialize?.();
+      const text = fs.readFileSync(file, 'utf8');
+      let raw;
+      try { raw = JSON.parse(text.replace(/^\uFEFF/, '')); }
+      catch (e) { throw new Error(M.configBadJson(file, e.message)); }
+      if (!isObject(raw)) throw new Error(M.configInvalid(file, M.invalid.object));
+      if (raw.language !== setting) {
+        raw.language = setting;
+        backup = rewriteConfigInPlace(file, text, raw, o['no-backup'] ? null : 'setup', setLanguageText(text, setting));
+      }
+    } finally { held.release(); }
+  }
+  const result = resolveLanguage({ configFile: file });
+  const instructions = instructionsDir(result.locale);
+  if (o.json) process.stdout.write(JSON.stringify({ ...result, instructions, ...(o.set !== undefined ? { backup } : {}) }, null, 2) + '\n');
+  else process.stdout.write(`foreman language: ${result.locale} (${MESSAGES.en.languageSource(result.source, result.detail)}) · instructions: ${instructions}\n`);
+}
+
+function cmdRenameCommands(o) {
+  const files = findLegacyCommands(userConfigFile(), o.cwd ? resolveDir(o.cwd) : process.cwd());
+  if (!files.length) process.stdout.write(`${M.renameCommandsNone}\n`);
+  for (const { file, lines, text } of files) {
+    process.stdout.write(`${M.renameCommandsMatch(file, lines)}\n`);
+    if (!o.write) continue;
+    const backup = backupFile(file, 'setup');
+    fs.writeFileSync(file, replaceLegacyCommands(text), 'utf8');
+    process.stdout.write(`${M.renameCommandsBackup(backup)}\n`);
+  }
+}
+
+const languageFields = ({ setting, locale, source }) => ({ setting, language: locale, source });
+
 function cmdConfig(o) {
   const cfg = load(o.cwd ? resolveDir(o.cwd) : null);
-  const { sources, image_configured, project_config, project_warnings, config_warnings, scenes, scene_modules, scene_diff, ...effective } = cfg;
+  const language = resolveLanguage({ configFile: USER_CONFIG });
+  const { sources, image_configured, project_config, project_warnings, config_warnings, language: _language, scenes, scene_modules, scene_diff, ...effective } = cfg;
   // opencode、pi 没写 run_access 时派不了执行任务：列出的能力和派发时的检查保持一致，免得按 modes 挑人挑到派不出去的
   const capabilitiesOf = (agent) => {
     const c = adapters[agent.type].capabilities;
@@ -416,7 +480,7 @@ function cmdConfig(o) {
   const resolved_modules = resolvedCells(effective.modules);
   const resolved_scenes = Object.fromEntries(Object.entries(scene_diff).map(([scene, modules]) => [scene, resolvedCells(modules)]));
   const { file, exists, missing, unwritten } = modelNotesStatus(CONFIG);
-  const summary = buildSummary(cfg, adapters, null, o['keep-backup']);
+  const summary = buildSummary(cfg, adapters, null, o['keep-backup'], language);
   if (!exists) summary.warnings.unshift({ kind: 'models_doc_missing', file, message: M.modelsDocMissing(file) });
   // 配置里写的 key 不打印出来。
   const shown = structuredClone(effective);
@@ -424,6 +488,7 @@ function cmdConfig(o) {
   for (const agent of Object.values(shown.agents)) if (agent.api_key) agent.api_key = M.keyHidden;
   const result = {
     user_config: USER_CONFIG,
+    language: languageFields(language),
     loaded_from: sources,
     project_config,
     scenes,
@@ -441,7 +506,7 @@ function cmdConfig(o) {
     environment: detectEnvironment(adapters, effective.agents),
     summary,
   };
-  process.stdout.write(o.format === 'md' ? configReport(cfg, result.summary) : JSON.stringify(result, null, 2) + '\n');
+  process.stdout.write(o.format === 'md' ? configReport(cfg, result.summary, null, language) : JSON.stringify(result, null, 2) + '\n');
 }
 
 function cmdModelNotes(o) {
@@ -605,6 +670,7 @@ async function cmdBoard(o) {
 async function cmdCheck(o) {
   const cwd = o.cwd ? resolveDir(o.cwd) : process.cwd();
   const cfg = load(o.cwd ? cwd : null);
+  const language = resolveLanguage({ configFile: USER_CONFIG });
   if (o.agent) o.agent = resolveAgentAlias(o.agent, cfg, true);
   if (o.agent && !Object.hasOwn(cfg.agents, o.agent)) die(unknownAgentError('--agent', o.agent, cfg));
   const nodeOk = Number(process.versions.node.split('.')[0]) >= 18;
@@ -617,6 +683,7 @@ async function cmdCheck(o) {
     : [os.totalmem() / 1024 ** 3, os.freemem() / 1024 ** 3]).map((gb) => Math.round(gb * 10) / 10);
   const result = {
     ok: nodeOk,
+    language: languageFields(language),
     node: { ok: nodeOk, version: process.version, fix: nodeOk ? null : M.fixNode(process.version) },
     git: { ok: gitOk, version: gitVersion, fix: gitOk ? null : M.fixGit(gitVersion) },
     // 只影响桌面版终端面板里的实时查看，不计入总体结果
@@ -649,7 +716,10 @@ async function cmdCheck(o) {
   }
   const referenced = new Set(Object.values(cfg.scene_modules).flatMap((modules) => eachEntry(modules).map(({ item }) => item.agent)));
   result.ok = nodeOk && !cfg.scenes.problems.length && Object.entries(result.agents).every(([name, agent]) => !referenced.has(name) || agent.ok);
-  result.summary = buildSummary(cfg, adapters, result.agents, o['keep-backup']);
+  result.summary = buildSummary(cfg, adapters, result.agents, o['keep-backup'], language);
+  if (legacyPluginEnabled(cwd)) result.summary.warnings.push({ kind: 'legacy_plugin_enabled', message: M.warnLegacyPlugin });
+  const files = findLegacyCommands(USER_CONFIG, cwd).map(({ file, lines }) => ({ file, lines }));
+  if (files.length) result.summary.warnings.push({ kind: 'legacy_commands', files, message: M.warnLegacyCommands(M.list(files.map(({ file }) => file))) });
   // 通用汇总跳过空 effort；agy 的未指定档位也可能是逐格错误。
   for (const modules of Object.values(result.summary.scene_modules)) for (const { item } of eachEntry(modules)) {
     if (item.type !== 'agy cli' || item.effort != null) continue;
@@ -657,7 +727,7 @@ async function cmdCheck(o) {
     if (problem) Object.assign(item, { ok: false, problem });
   }
   process.stdout.write(o.format === 'md'
-    ? environmentReport(result, detectEnvironment(adapters, cfg.agents), cfg.agents) + '\n' + configReport(cfg, result.summary, result.agents)
+    ? environmentReport(result, detectEnvironment(adapters, cfg.agents), cfg.agents) + '\n' + configReport(cfg, result.summary, result.agents, language)
     : JSON.stringify(result, null, 2) + '\n');
   process.exitCode = result.ok ? 0 : 1;
 }

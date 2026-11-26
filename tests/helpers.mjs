@@ -14,6 +14,9 @@ export const BRIDGE = path.join(ROOT, 'foreman/skills/dispatch/scripts/cli.mjs')
 // 有桌面版数据时星图只列桌面版里的对话，测试造的对话就都不见了
 const NO_DESKTOP = fs.mkdtempSync(path.join(os.tmpdir(), 'foreman-no-desktop-'));
 process.on('exit', () => fs.rmSync(NO_DESKTOP, { recursive: true, force: true }));
+// 测试进程直接导入的脚本也用固定语言和隔离后的配置路径。
+process.env.FOREMAN_CONFIG = path.join(NO_DESKTOP, 'config.json');
+process.env.FOREMAN_LANG = 'zh';
 export const boardEnv = (extra = {}) => ({ ...process.env, APPDATA: NO_DESKTOP, LOCALAPPDATA: NO_DESKTOP, XDG_CONFIG_HOME: NO_DESKTOP, ...extra });
 export const CODEX = path.join(ROOT, 'tests/fake/codex.mjs');
 export const OPENCODE = path.join(ROOT, 'tests/fake/opencode.mjs');
