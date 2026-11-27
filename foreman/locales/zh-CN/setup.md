@@ -126,7 +126,7 @@ $ARGUMENTS
      - 用户偏好（`preferences` 第一项）：用平常的话写你希望的做法，比如哪类活多讨论、对某个模型的看法，还有场景路由。新开会话时自动带上；在当前会话里改了，让 Claude Code 重新读一遍。写法见使用指南的"偏好文件"。
      - 项目偏好（`preferences` 第二项）：只对这个项目生效，和用户偏好冲突时以它为准；它写了场景块时，这个项目只用它的场景。生效时间同用户偏好。写法同上。
      - 模型特长文档（`model_notes.file`）：各模型擅长什么、有什么短处，Claude Code 挑人、写任务说明、验收和权衡意见时参考。生效时间同用户偏好。写法见使用指南的"模型特长文档"。
-     表后加一句：这些文件都可以直接用编辑器改，也可以让 Claude Code 帮你改；改之前插件不会替你备份，想留底可以先复制一份。再给出使用指南的链接：https://github.com/DaydayupV/claude-foreman/blob/main/docs/guide.zh-CN.md（英文版 https://github.com/DaydayupV/claude-foreman/blob/main/docs/guide.md）。
+     表后加一句：这些文件都可以直接用编辑器改，也可以让 Claude Code 帮你改；改之前插件不会替你备份，想留底可以先复制一份。再给出使用指南的链接：https://github.com/DaydayupV/claude-foreman/blob/main/docs/guide.zh-Hans.md（英文版 https://github.com/DaydayupV/claude-foreman/blob/main/docs/guide.md）。
    - **总结**：两三句话：现在哪些能用、还有什么没弄好；平时直接让 Claude Code 做事即可：每件事按讨论、执行、审查分别定级，小事 Claude Code 自己做，达到门槛的从配置的候选里挑人交出去；也可以用 `/foreman:run`、`/foreman:discuss`、`/foreman:review` 点名。开着网页看板时再说一句：以后每次派出都会先给一个网页链接，点开在默认浏览器里看本机所有对话，不再自动打开终端实时查看；想在终端里看或者再要链接，随时用 `/foreman:watch`。这次的 `model-notes` 输出 `created` 为 `true`（第一次在这一版里设置）时，再用一句话带过这一版里不用你操作的变化，取下面"这一版的新东西"里"不用操作"那一条。最后一句写当前语言和改法：`/foreman:setup English`、`/foreman:setup 中文` 或 `/foreman:setup 跟随系统`。
 
 ## 推荐原则

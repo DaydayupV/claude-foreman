@@ -1,8 +1,8 @@
 # foreman 使用指南
 
-[English](guide.md) · 简体中文 · [返回 README](../README.zh-CN.md)
+[English](guide.md) · 简体中文 · [返回 README](../README.zh-Hans.md)
 
-这份指南详细讲 foreman 的方方面面：怎么决定交给谁、各协作方、每一项配置，以及升级。想先快速了解，请看 [README](../README.zh-CN.md)。
+这份指南详细讲 foreman 的方方面面：怎么决定交给谁、各协作方、每一项配置，以及升级。想先快速了解，请看 [README](../README.zh-Hans.md)。
 
 foreman 是一个 Claude Code 插件，让 Claude Code 当你手上其他 AI 编程工具的"工头"。规划、决策和验收仍由 Claude Code 负责；动手写代码、出第二意见、审查代码这些活，按你的配置交给 Codex、opencode、pi、agy、CodeBuddy，或者任何兼容 OpenAI 接口的模型。
 

@@ -126,8 +126,8 @@ function checkMarketplace(problems) {
 
 // 旧名字只留在迁移说明、旧包检测和测试预期里。
 const LEGACY_ALLOWED = new Set([
-  'docs/guide.md', 'docs/guide.zh-CN.md',
-  'README.md', 'README.es.md', 'README.fr.md', 'README.hi.md', 'README.zh-CN.md', 'README.zh-TW.md',
+  'docs/guide.md', 'docs/guide.zh-Hans.md',
+  'README.md', 'README.es.md', 'README.fr.md', 'README.hi.md', 'README.zh-Hans.md', 'README.zh-Hant.md',
   '.claude-plugin/marketplace.json', 'tools/check-package.mjs', 'foreman/hooks/session-reminder.mjs',
   'foreman/skills/dispatch/scripts/command-migration.mjs', 'foreman/skills/dispatch/scripts/messages.mjs',
   // setup 正文和 cli 参考要写迁移步骤和 rename-commands 的说明

@@ -1,6 +1,6 @@
 # foreman user guide
 
-English · [简体中文](guide.zh-CN.md) · [Back to the README](../README.md)
+English · [简体中文](guide.zh-Hans.md) · [Back to the README](../README.md)
 
 This guide covers everything in detail: how foreman decides what to hand off, each agent, every config option, and upgrading. For a quick overview, see the [README](../README.md).
 
