@@ -974,6 +974,7 @@ ${schema}`,
   boardHandoffImage: (mode, who, cell, mark, url) => `告诉用户（写进回复正文；几个任务一起派出时合成一句，链接写一次）：${mode === 'resume' ? '已续接' : '已派出'}：${who}，${cell} 路线 ${mark} · [网页看板](${url})`,
   boardOpened: '已在默认浏览器打开网页看板（dispatch.watch.web_open，每个对话只开一次）',
   boardNotReady: '网页看板还没启动好，这次没有看板地址：稍后运行 board 子命令取链接，取到后照常告诉用户',
+  waitHint: '任务结束时完成通知会叫醒你：这一轮还有不依赖结果的事就接着做，没有就写完"已派出"那句话直接结束回复，不要在前台等（sleep、until 循环、反复查 status 或输出文件）',
   duration: (sec) => {
     const s = Math.round(sec), m = Math.floor(s / 60);
     return s < 60 ? `${s} 秒` : m < 60 ? `${m} 分 ${s % 60} 秒` : `${Math.floor(m / 60)} 小时 ${m % 60} 分`;
@@ -1805,6 +1806,7 @@ ${schema}`,
   boardHandoffImage: (mode, who, cell, mark, url) => `tell the user (in your reply text; for several handoffs at once, one sentence with the link once): ${mode === 'resume' ? 'Resumed' : 'Handed off'}: ${who}, ${cell} route ${mark} · [web board](${url})`,
   boardOpened: 'opened the web board in the default browser (dispatch.watch.web_open, once per conversation)',
   boardNotReady: "the web board isn't ready yet, so there is no board address this time: run the board subcommand later for the link, then tell the user as usual",
+  waitHint: "a completion notice wakes you when this finishes: do other work that doesn't need the result, or end your reply after the handed-off sentence; don't wait in the foreground (sleep, until loops, polling status or the output file)",
   trackingUnavailable: (err) => `Change tracking unavailable: ${err}`,
   trackingFailed: (err) => `Change tracking failed: ${err}`,
   snapshotDeadline: 'The snapshot reached its 60-second total deadline',

@@ -1,15 +1,18 @@
 #!/usr/bin/env node
 // PreToolUse 钩子：拦下直接调用 codex exec / codex review / opencode run / pi / agy / codebuddy 跑模型的 Bash 和 PowerShell 命令，
-// 要求改走 cli.mjs。退出码 2 会阻止这次调用，并把 stderr 的内容反馈给 Claude。
+// 要求改走 cli.mjs；也拦下在前台运行（或在命令里用 & 放到 shell 后台）的派发命令，要求用 run_in_background 重发。
+// 退出码 2 会阻止这次调用，并把 stderr 的内容反馈给 Claude。
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveLanguage } from '../skills/dispatch/scripts/language.mjs';
-import { base, splitSegments, stripHeredocs, tokensOf } from './shell-words.mjs';
+import { backgroundTasksOff } from '../skills/dispatch/scripts/background.mjs';
+import { absolute, base, cliCalls, splitSegments, stripHeredocs, tokensOf } from './shell-words.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const SCRIPT = path.join(HERE, '..', 'skills', 'dispatch', 'scripts', 'cli.mjs');
+const PLUGIN_ROOT = path.resolve(HERE, '..');
+const SCRIPT = path.join(PLUGIN_ROOT, 'skills', 'dispatch', 'scripts', 'cli.mjs');
 
 const MESSAGES = {
   zh: `已拦截：不要直接调用 codex exec / codex review / opencode run / pi / agy / codebuddy。协作方的调用都必须通过 foreman 插件的脚本：
@@ -21,6 +24,41 @@ const MESSAGES = {
 See the foreman:dispatch skill. This applies to tests, checks and one-off questions too; use discuss for read-only questions.
 If the script can't do what's needed (for example a sandbox stops an agent from running), stop and tell the user so they can decide. Don't look for a way around it.`,
 };
+
+// 派发命令前台运行时：Claude 会一直挂着等，用户点名派出的也一样。在后台运行才有完成通知把它叫醒
+const FOREGROUND = {
+  zh: (sub) => `已拦截：foreman 的派发命令（这次是 ${sub}）要在后台运行，任务结束时完成通知会把你叫醒，用户点名派出的也一样。把这条命令原样重发，工具参数加上 run_in_background: true，命令里不要用 & 放到后台。启动后读一次输出的开头几行，在回复里告诉用户已派出；之后还有不依赖结果的事就接着做，没有就结束这一轮回复，不要在前台等。`,
+  en: (sub) => `Blocked: foreman's dispatch commands (${sub} here) run in the background, so a completion notice wakes you when the work finishes, including handoffs the user asked for by name. Send the same command again with the tool parameter run_in_background: true, and don't put it in the background with & inside the command. After it starts, read the first lines of its output once and tell the user it was handed off; then do other work that doesn't need the result, or end your turn. Don't wait in the foreground.`,
+};
+// 要在后台运行、结束时靠完成通知叫醒 Claude 的子命令；config、check、plan、status、board、submit 这类马上结束的不管
+const BACKGROUND = new Set(['run', 'resume', 'discuss', 'review', 'image', 'await-busy']);
+
+// 只认这个插件自己的 cli.mjs：开发和测试时用别的副本在前台跑假协作方的命令照常放行。
+// 比较前统一斜杠，Windows 上把 Git Bash 的 /c/ 换成 c:/、不分大小写；没展开的 CLAUDE_PLUGIN_ROOT 换成插件目录
+function comparable(p) {
+  let s = String(p).replace(/\\/g, '/');
+  if (process.platform === 'win32') s = s.replace(/^\/([a-z])(?=\/|$)/i, '$1:');
+  s = path.posix.normalize(s);
+  return process.platform === 'win32' ? s.toLowerCase() : s;
+}
+function ownScript(script, cwd) {
+  let s = script.replace(/\$\{CLAUDE_PLUGIN_ROOT\}|\$env:CLAUDE_PLUGIN_ROOT\b|\$CLAUDE_PLUGIN_ROOT\b|%CLAUDE_PLUGIN_ROOT%/gi, () => PLUGIN_ROOT);
+  if (!absolute(s)) s = path.resolve(typeof cwd === 'string' && cwd ? cwd : process.cwd(), s);
+  return comparable(s) === comparable(SCRIPT);
+}
+
+// 前台运行（或用 & 放到 shell 后台）的派发命令的子命令；没有时为 null。
+// Claude Code 关掉了后台任务时工具没有 run_in_background，只能前台运行，一律放行
+function foregroundDispatch(event) {
+  const input = event.tool_input;
+  if (event.tool_name && !['Bash', 'PowerShell'].includes(event.tool_name)) return null;
+  if (backgroundTasksOff()) return null;
+  for (const call of cliCalls(input.command)) {
+    if (!BACKGROUND.has(call.sub) || call.help || !ownScript(call.script, event.cwd)) continue;
+    if (input.run_in_background !== true || call.ampersand) return call.sub;
+  }
+  return null;
+}
 
 const CODEX_SUBCOMMANDS = new Set(['exec', 'e', 'review']);
 // pi 除了下面这些用法都会运行模型：查询类参数（要在 -- 之前），以及放在第一个位置的管理类子命令。
@@ -178,10 +216,13 @@ let input = '';
 process.stdin.setEncoding('utf8');
 process.stdin.on('data', (chunk) => { input += chunk; });
 process.stdin.on('end', () => {
-  let command;
-  try { command = JSON.parse(input).tool_input?.command; } catch { process.exit(0); }
-  if (typeof command !== 'string' || !callsAgentDirectly(command)) process.exit(0);
+  let event;
+  try { event = JSON.parse(input); } catch { process.exit(0); }
+  const command = event && typeof event === 'object' ? event.tool_input?.command : null;
+  if (typeof command !== 'string') process.exit(0);
+  const direct = callsAgentDirectly(command), foreground = direct ? null : foregroundDispatch(event);
+  if (!direct && !foreground) process.exit(0);
   const { language } = resolveLanguage();
-  process.stderr.write(MESSAGES[language] + '\n');
+  process.stderr.write((direct ? MESSAGES[language] : FOREGROUND[language](foreground)) + '\n');
   process.exit(2);
 });

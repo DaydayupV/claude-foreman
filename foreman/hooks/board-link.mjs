@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveLanguage, userConfigFile } from '../skills/dispatch/scripts/language.mjs';
-import { base, splitSegments, stripHeredocs, tokensOf } from './shell-words.mjs';
+import { cliCalls } from './shell-words.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SCRIPT = path.join(HERE, '..', 'skills', 'dispatch', 'scripts', 'cli.mjs');
@@ -32,57 +32,12 @@ const STOP_REASONS = {
   en: (url) => `foreman: work was handed off in the background this turn, but your reply text hasn't told the user or given the board link. Before ending the turn, tell the user in one sentence that it was handed off (or, if the handoff failed, say so), with [web board](${url || 'the address on the handoff command\'s foreman: web board line'}) in that sentence. A sentence only in your thinking doesn't count, since the user can't see it; just write the sentence, without explaining this notice to the user.`,
 };
 
-const unquote = (s) => String(s ?? '').replace(/^["']|["']$/g, '');
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')); } catch { return null; } };
-const absolute = (p) => /^(?:[a-z]:[\\/]|[\\/])/i.test(p);
-// 把引用换成同一条命令里赋过的字面值。没赋过值的引用（$HOME、${CLAUDE_PLUGIN_ROOT} 这类环境变量）原样留着：
-// 路径后半段是字面的 dispatch/scripts/cli.mjs 时照样认得出。单引号里的不展开
-const substituted = (s) => /\$\(|`/.test(s);
-function expand(word, vars) {
-  const value = unquote(word);
-  return String(word).startsWith("'") ? value : value.replace(/\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))/g, (s, a, b) => vars[a || b] ?? s);
-}
 
 // 这条命令里有没有用 foreman 的 cli.mjs 派出任务；有的话返回它用的配置文件（命令里写了 FOREMAN_CONFIG 时用那份）
 export function dispatchOf(command) {
-  let config, cwd;
-  const vars = Object.create(null);
-  // 续行（Bash 行尾的 \、PowerShell 行尾的 `）接回同一行再拆段
-  for (const segment of splitSegments(stripHeredocs(command).replace(/[\\`]\r?\n/g, ' '))) {
-    const ps = /^\s*\$env:FOREMAN_CONFIG\s*=\s*("[^"]*"|'[^']*'|\S+)/i.exec(segment);
-    if (ps) { config = unquote(ps[1]); continue; }
-    const assignment = /^\s*\$([A-Za-z_]\w*)\s*=\s*(.*)$/.exec(segment.trim());
-    if (assignment) {
-      // 值来自命令替换或表达式的变量不展开（记成 null，引用它的地方就认不出）
-      const literal = /^("[^"]*"|'[^']*')\s*$/.test(assignment[2]) && !substituted(assignment[2]);
-      vars[assignment[1]] = literal ? expand(assignment[2].trim(), vars) : null;
-      continue;
-    }
-    const tokens = tokensOf(segment), env = {};
-    let i = 0;
-    const exported = tokens[i] === 'export';
-    if (exported) i++;
-    for (; i < tokens.length && /^\w+=/.test(tokens[i]); i++) {
-      const at = tokens[i].indexOf('='), name = tokens[i].slice(0, at), value = tokens[i].slice(at + 1);
-      env[name] = unquote(value);
-      vars[name] = substituted(value) ? null : expand(value, vars);
-    }
-    if (exported) { config = env.FOREMAN_CONFIG ?? config; continue; }
-    if (['cd', 'pushd', 'set-location'].includes(base(tokens[i] || ''))) {
-      const dir = tokens[i + 1] && !substituted(tokens[i + 1]) ? expand(tokens[i + 1], vars) : null;
-      cwd = dir && cwd && !absolute(dir) ? path.posix.join(cwd.replace(/\\/g, '/'), dir.replace(/\\/g, '/')) : dir;
-      continue;
-    }
-    if (!/^node(\.exe)?$/.test(base(tokens[i] || ''))) continue;
-    let script = expand(tokens[i + 1], vars);
-    // 相对路径接到前面最近一次切换到的目录后面；没切换过目录的照原样判断
-    if (!absolute(script) && cwd) script = path.posix.join(cwd.replace(/\\/g, '/'), script.replace(/\\/g, '/'));
-    if (!/(?:^|[\\/])dispatch[\\/]scripts[\\/]cli\.mjs$/i.test(script) || !DISPATCH.has(tokens[i + 2])) continue;
-    // 只看帮助开关本身；跟在 --title 这类选项后面的 --help 是选项的值，命令照样会派出
-    if (tokens.some((t, k) => k > i + 2 && (t === '--help' || t === '-h') && !tokens[k - 1].startsWith('--'))) continue;
-    return { config: env.FOREMAN_CONFIG ?? config };
-  }
-  return null;
+  const call = cliCalls(command).find((c) => DISPATCH.has(c.sub) && !c.help);
+  return call ? { config: call.config } : null;
 }
 
 // 网页看板开没开：只看用户配置的 dispatch.watch.web（旧写法是 dispatch.web）；和 cli.mjs 一样，项目配置改不了它

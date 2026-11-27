@@ -6,6 +6,7 @@ import { ENTRY, USER_CONFIG, defaultRunsRoot, runsMovedNow, resolveAgentAlias, a
 import { M, die, notice, pidExists, processStartTimes, sleep, pathKey, clip, oneLine, plainCommand, retryBusy, replaceFile, PROFILE, profile } from './util.mjs';
 import { D } from './format.mjs';
 import { acquireLock } from './locks.mjs';
+import { backgroundTasksOff } from './background.mjs';
 
 // 终止标记：cancel 命令和实时查看里按 x 时写进任务的记录目录，运行中的任务看到就停下。
 const CANCEL_FILE = 'cancel';
@@ -128,9 +129,16 @@ function openBoard(url, mark) {
     child.unref();
   } catch { failed(); }
 }
-// 网页看板开着时紧接着开工行给出这个对话的看板地址：Claude Code 写"已派出"那句话时照着附上（钩子显示的那条在桌面版里是折起来的）。
-// 各类协作方的开工行写在不同的地方，都调这一个
+// 开工行之后的几行，各类协作方的开工行写在不同的地方，都调这一个：网页看板开着时先给看板地址和"已派出"那句话，
+// 最后一行提醒 Claude Code 别在前台等结果（实际出过：用户点名派出后，它用 until/sleep 循环在前台挂了十分钟）；
+// 后台任务被关掉时只能前台运行，不提醒
 function announceBoard(cfg, mode, who, level, image = null) {
+  announceBoardLink(cfg, mode, who, level, image);
+  if (!backgroundTasksOff()) process.stderr.write(`foreman: ${M.waitHint}\n`);
+}
+
+// 网页看板开着时紧接着开工行给出这个对话的看板地址：Claude Code 写"已派出"那句话时照着附上（钩子显示的那条在桌面版里是折起来的）
+function announceBoardLink(cfg, mode, who, level, image) {
   if (!cfg?.dispatch?.watch?.web) return;
   let board = liveBoardUrl();
   // 看板服务没在跑（钩子没认出这条命令、没提前启动）：自己用 board 子命令启动，和钩子是同一条路

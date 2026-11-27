@@ -316,6 +316,77 @@ test('agy 的查询带上 shell 重定向照样放行，重定向不掩盖模型
     assert.equal((await h.hook('guard-direct-calls.mjs', { tool_input: { command } })).code, 2, command);
 });
 
+// 派发命令要在后台运行：实际出过用户点名派出后，Claude Code 在前台挂着等了十分钟
+const OWN_CLI = path.join(ROOT, 'foreman', 'skills', 'dispatch', 'scripts', 'cli.mjs');
+const fg = (command, extra = {}) => ({ tool_name: 'Bash', tool_input: { command, ...extra } });
+test('派发守卫拦下前台运行或用 & 放到后台的派发命令', async (t) => {
+  const h = sandbox(t), cli = OWN_CLI.replace(/\\/g, '/');
+  const blocked = [
+    [fg(`node "${cli}" run --cwd . --brief b.md --title t --level simple`), 'run'],
+    [fg(`node "${OWN_CLI}" review --plan p --seat 1 --brief b.md`), 'review'],
+    [fg(`CLI="${cli}"; cd proj && node "$CLI" discuss --plan p --seat 2 --brief b.md`), 'discuss'],
+    [fg(`node "${cli}" resume --run x --brief b.md --level normal --reason rework`, { run_in_background: false }), 'resume'],
+    [fg(`node "${cli}" image --plan p --seat 1 --brief b.md`), 'image'],
+    [fg(`node "${cli}" await-busy --group g`), 'await-busy'],
+    [fg('node "${CLAUDE_PLUGIN_ROOT}/skills/dispatch/scripts/cli.mjs" run --level simple'), 'run'],
+    [{ tool_name: 'PowerShell', tool_input: { command: `$cli = "${cli}"; & node $cli review --plan p --seat 1` } }, 'review'],
+    // 命令里用 & 放到 shell 后台：工具调用马上返回，任务结束时没有完成通知
+    [fg(`node "${cli}" review --plan p --seat 4 --brief b.md > out.txt 2>&1 &\nsleep 8; head -4 out.txt`), 'review'],
+    [fg(`node "${cli}" run --level simple > out.txt 2>&1 &`, { run_in_background: true }), 'run'],
+  ];
+  if (process.platform === 'win32') blocked.push([fg(`node "/${cli[0].toLowerCase()}${cli.slice(2)}" run --level simple`), 'run']);
+  for (const [input, sub] of blocked) {
+    const r = await h.hook('guard-direct-calls.mjs', input);
+    assert.equal(r.code, 2, input.tool_input.command);
+    assert.ok(r.stderr.includes(`已拦截：foreman 的派发命令（这次是 ${sub}）要在后台运行`), r.stderr);
+    assert.ok(r.stderr.includes('run_in_background: true'));
+  }
+  const en = await h.hook('guard-direct-calls.mjs', blocked[0][0], { env: { FOREMAN_LANG: 'en' } });
+  assert.equal(en.code, 2);
+  assert.ok(en.stderr.includes("Blocked: foreman's dispatch commands (run here) run in the background"), en.stderr);
+});
+
+test('派发守卫放行后台运行、帮助、短命令和别的副本', async (t) => {
+  const h = sandbox(t), cli = OWN_CLI.replace(/\\/g, '/');
+  const allowed = [
+    fg(`node "${cli}" run --cwd . --brief b.md --level simple`, { run_in_background: true }),
+    { tool_name: 'PowerShell', tool_input: { command: `& node "${cli}" review --plan p --seat 1`, run_in_background: true } },
+    fg(`node "${cli}" run --help`), fg(`node "${cli}" review -h`),
+    ...['status --run x', 'plan --cwd . --module review --cell normal --group g --seat codex', 'config --cwd .', 'check', 'board',
+      'submit --plan p --report r.json', 'judge --run x --accept F1', 'cancel --run x', 'models'].map((args) => fg(`node "${cli}" ${args}`)),
+    // 开发和测试时用别的副本在前台跑假协作方
+    fg('node "O:/work/claude-foreman/foreman/skills/dispatch/scripts/cli.mjs" run --level simple'),
+    fg(`grep -n "run" "${cli}"`), fg(`echo node "${cli}" run`),
+    { tool_name: 'Read', tool_input: { command: `node "${cli}" run` } },
+  ];
+  for (const input of allowed) {
+    const r = await h.hook('guard-direct-calls.mjs', input);
+    assert.equal(r.code, 0, `${input.tool_input.command}\n${r.stderr}`);
+    assert.equal(r.stderr, '');
+  }
+  // 跟在 --title 后面的 --help 是标题，命令照样会派出，照样要后台
+  const titled = await h.hook('guard-direct-calls.mjs', fg(`node "${cli}" run --title --help --level simple`));
+  assert.equal(titled.code, 2);
+});
+
+test('Claude Code 关掉后台任务时派发守卫放行前台派发，没关时照样拦', async (t) => {
+  const h = sandbox(t), cli = OWN_CLI.replace(/\\/g, '/');
+  const inputs = [fg(`node "${cli}" run --level simple`), fg(`node "${cli}" review --plan p --seat 1 > out.txt 2>&1 &`),
+    { tool_name: 'PowerShell', tool_input: { command: `& node "${cli}" discuss --plan p --seat 1` } }];
+  // 和 Claude Code 的取值一样：1、true、yes、on 算开；精简模式（CLAUDE_CODE_SIMPLE）也没有后台任务
+  const off = [{ CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' }, { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: 'TRUE' },
+    { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: ' yes ' }, { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: 'on' }, { CLAUDE_CODE_SIMPLE: '1' }];
+  for (const env of off) for (const input of inputs) {
+    const r = await h.hook('guard-direct-calls.mjs', input, { env });
+    assert.equal(r.code, 0, `${JSON.stringify(env)} ${input.tool_input.command}\n${r.stderr}`);
+    assert.equal(r.stderr, '');
+  }
+  for (const env of [{ CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '0' }, { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: 'false' }, { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '' }, { CLAUDE_CODE_SIMPLE: 'no' }])
+    assert.equal((await h.hook('guard-direct-calls.mjs', inputs[0], { env })).code, 2, JSON.stringify(env));
+  // 关掉后台任务不影响直接调用协作方的拦截
+  assert.equal((await h.hook('guard-direct-calls.mjs', fg('codex exec "check"'), { env: { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' } })).code, 2);
+});
+
 test('会话提醒核对期间任务写好结果时以结果为准，不误报中断', async (t) => {
   const h = sandbox(t), sleeper = h.start('-e', ['setInterval(() => {}, 1000)']);
   await once(sleeper.child, 'spawn');

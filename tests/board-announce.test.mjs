@@ -18,6 +18,8 @@ function announced(r, lang = 'zh') {
   assert.match(rows[at + 1], /^foreman: web board http:\/\/127\.0\.0\.1:\d+\//);
   const url = rows[at + 1].slice('foreman: web board '.length), m = MESSAGES[lang];
   assert.equal(rows[at + 2], `foreman: ${mark ? m.boardHandoffImage(mode, who, cell, mark, url) : m.boardHandoff(mode, who, cell === 'effort set directly' ? null : cell, url)}`);
+  // 看板那两行之后提醒别在前台等结果（打开浏览器的提示可能排在它前面）
+  assert.ok(rows.indexOf(`foreman: ${m.waitHint}`) > at + 2, r.stderr);
   return { url, rows, at };
 }
 
@@ -37,6 +39,14 @@ test('派出自行启动看板，按开工行给句子，续接用已续接；�
   c.dispatch.watch.web = false; h.config(c);
   const off = await launch(h); assert.equal(Object.hasOwn(output(off), 'board_url'), false);
   assert.doesNotMatch(off.stderr, /foreman: (web board |告诉用户|tell the user)/); assert.equal(fs.existsSync(lockFile(h)), false);
+  // 看板关着也提醒别在前台等，紧跟在开工行后面
+  const rows = off.stderr.split('\n'), at = rows.findIndex((line) => line.includes(' started · '));
+  assert.ok(at >= 0, off.stderr); assert.equal(rows[at + 1], `foreman: ${MESSAGES.zh.waitHint}`);
+  // Claude Code 关掉了后台任务：只能前台运行，不提醒
+  for (const env of [{ CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' }, { CLAUDE_CODE_SIMPLE: 'true' }]) {
+    const foreground = await launch(h, { env }); output(foreground);
+    assert.match(foreground.stderr, / started · /); assert.ok(!foreground.stderr.includes(MESSAGES.zh.waitHint), foreground.stderr);
+  }
 });
 
 test('非 Codex、英文和图像路线都沿用开工行的模型标签', async (t) => {
