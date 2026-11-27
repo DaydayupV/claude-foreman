@@ -236,6 +236,8 @@ Without any command, Claude Code levels each step as it comes up and starts what
 
 Every time it does, it tells you in a sentence who it handed the work to and why.
 
+Whether you named the agent or Claude Code picked it, the work runs in the background: Claude Code tells you who has it, then carries on with anything that doesn't need the result or ends its reply, and picks the work back up when it's notified that the run finished. A hook blocks handoff commands started in the foreground. If you've turned Claude Code's background tasks off (`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`), handoffs can only run in the foreground, so the hook lets them through and Claude Code waits for each one.
+
 ### Pause points
 
 `dispatch.confirm` in your user config decides where Claude Code stops to check with you. The default:

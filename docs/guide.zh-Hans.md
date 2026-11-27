@@ -236,6 +236,8 @@ flowchart TD
 
 每次发起，它都会用一句话告诉你交给了谁、为什么。
 
+不管是你点名的还是 Claude Code 自己挑的，派出去的活都在后台跑：Claude Code 告诉你交给了谁，然后接着做不依赖结果的事，或者先结束这一轮回复，收到完成通知再接着验收。插件里有一个钩子，会拦下在前台启动的派发命令。你关掉了 Claude Code 的后台任务（`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`）时，派发只能在前台运行，钩子会放行，Claude Code 会等每一个跑完。
+
 ### 暂停确认
 
 用户配置里的 `dispatch.confirm` 决定 Claude Code 在哪些地方先停下来问你。默认是：
