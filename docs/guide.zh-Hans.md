@@ -398,7 +398,7 @@ Codex 装好就能做执行任务。opencode、pi、agy 和 CodeBuddy 要你在�
 两档都会先拍一个改动快照，做完由 Claude Code 逐个文件看 diff。写入始终限制在项目里：
 
 - **四家都**不能写到项目外面。
-- **opencode、agy 和 CodeBuddy** 还不能写进存放 git、Claude Code 和协作方自己配置与钩子的目录（`.git`、`.claude`、`.opencode`、`.codebuddy`、`.gemini`、`.agents` 这类），因为写进去的文件以后可能会被拿去执行。
+- **opencode、agy 和 CodeBuddy** 还不能写进存放 git、Claude Code 和协作方自己配置与钩子的目录（`.git`、`.claude`、`.opencode`、`.codebuddy`、`.gemini`、`.agents` 这类），因为写进去的文件以后可能会被拿去执行。唯一的例外是 skill：`.agents`（或 `.agent`、`_agents`、`_agent`）里 `skills/` 下的文件可以写，因为 agy 只在用到某个 skill 时把它当说明来读。旁边的钩子、MCP 和插件配置照旧受保护。任务的 `--scope` 写了这些受保护的目录时，foreman 不会开工，这些文件由 Claude Code 自己改。
 - **opencode** 还不能经由项目里的链接写文件（要改链接指向的文件就用真实路径），也不能写 Git 实际用的目录和项目里登记的工作树。`edit` 档它也不执行项目配置里的格式化命令。这些规则还没在 macOS 和 Linux 上实测过。
 - **agy** 把 `--add-dir` 加的目录当成只读；项目包含、或者本身就在你主目录下的 `.gemini` 或 `.claude`、foreman 的状态目录、运行记录目录里面时，不给它派执行任务。
 - **CodeBuddy** 在你的 CodeBuddy 用户设置里有 `permissions.deny` 或 `permissions.ask` 规则时，不接 `edit` 档的活。
