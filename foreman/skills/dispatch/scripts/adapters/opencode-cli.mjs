@@ -10,6 +10,7 @@ import { newRunDir, isCancelled, cancelSource, announceBoard } from '../records.
 import { startRun, finishDiscussion, execute, eventWriter, runLimits, reportWithRepair, spawnCli, validateSchema } from '../runner.mjs';
 import { M, die, isObject, binCommand, pathCommand, npmEntry, killTree, readAttachments, filesOutside, scanLinks, resolveRealPath, focusFiles, relativePath, closestMatches } from '../util.mjs';
 import { D, modelLabel, toolLabel } from '../format.mjs';
+import { AGENT_DIRS, protectedSegment } from './protected-paths.mjs';
 
 function opencodeCommand(agent) {
   if (agent.bin) return binCommand(agent.bin);
@@ -22,12 +23,15 @@ const AGENT_SUFFIX = randomBytes(4).toString('hex');
 const RUN_ACCESS = ['edit', 'shell'];
 const WRITE_SCAN_LIMIT = 300000;
 const WRITE_RULES_BUDGET = 12000;
-// 单个环境变量的长度上限（留了余量），以及注入代理里除链接规则以外的部分预留的长度。
+// 单个环境变量的长度上限（留了余量）。
 const ENV_LIMIT = process.platform === 'win32' ? 32000 : 120000;
-const FIXED_RULES_ROOM = 4000;
-// 写进这些目录和文件，等于改 git 钩子、Claude Code 和各协作方的配置，之后会被执行；执行档不许写，项目里哪一层都一样。目录和 agy、CodeBuddy 的守卫保护的一致。
+// 只为 edit 以外的注入内容预留空间，包括代理名、描述、其他权限和外层结构。
+const OTHER_CONFIG_ROOM = 1000;
+// 保护 git 钩子和协作方配置；agent 目录的 skills 写入例外在拒绝规则之后添加。
 const PROTECTED_DIRS = ['.git', '.claude', '.opencode', '.codebuddy', '.gemini', '.agents', '.agent', '_agents', '_agent', '.pnpm', '.pnpm-store'];
 const PROTECTED_FILES = ['opencode.json', 'opencode.jsonc'];
+const NON_AGENT_DIRS = PROTECTED_DIRS.filter((name) => !AGENT_DIRS.includes(name));
+const WRITE_PROTECTED = new Set([...NON_AGENT_DIRS, ...PROTECTED_FILES]);
 const capabilities = { modes: ['run', 'review', 'discuss'], isolation: 'tools', reads_code: true, reads_images: false, native_schema: false, native_review: false, images: false, resume: true, command_start_events: false };
 const websearchByCwd = new Map();
 
@@ -155,34 +159,60 @@ function opencodeWriteRules(cwd) {
   const { links, unreadable, unscanned } = scanLinks(cwd, { limit: WRITE_SCAN_LIMIT });
   const edit = Object.create(null), paths = new Map(), gitBlocked = [];
   const deny = (file) => { for (const pattern of writePathPatterns(file)) edit[pattern] = 'deny'; };
+  const denyScanned = (file) => {
+    deny(file);
+    // 根上的 agent 目录已在前面占用 /* 键，新键让扫描结果仍能盖过 skills 放行。
+    if (AGENT_DIRS.includes(file)) edit[`${file}/**`] = 'deny';
+  };
   const add = (file, blocked) => {
     const safe = safeWritePath(file);
     paths.set(safe, blocked || safe !== file || paths.get(safe) === true);
   };
-  for (const { path: file } of links) add(file, false);
+  const root = fs.realpathSync.native(cwd);
+  for (const { path: file, outside } of links) {
+    add(file, false);
+    if (outside || protectedSegment(file.split('/'), WRITE_PROTECTED) === null) continue;
+    const target = resolveRealPath(file, root);
+    if (target === null) continue;
+    const relative = path.relative(root, target);
+    if (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)) {
+      add(relative.split(path.sep).join('/') || '.', false);
+    }
+  }
   for (const dir of unreadable) add(dir, true);
   for (const dir of unscanned) add(dir, true);
-  // 整份注入配置（加上用户自己的 OPENCODE_CONFIG_CONTENT）要装进一个环境变量：Windows 约 3.2 万字符，Linux 约 12.8 万字节。
-  const userConfig = process.env.OPENCODE_CONFIG_CONTENT ?? '';
-  const size = (text) => process.platform === 'win32' ? text.length : Buffer.byteLength(text);
-  const budget = Math.min(WRITE_RULES_BUDGET, ENV_LIMIT - size(userConfig) - FIXED_RULES_ROOM);
-  if (budget <= 0) throw new Error(M.opencodeConfigTooLarge(ENV_LIMIT));
-  boundWritePaths(paths, budget);
 
   edit['*'] = 'allow';
   for (const name of PROTECTED_DIRS) { deny(name); deny(`*/${name}`); }
   for (const name of PROTECTED_FILES) { edit[name] = 'deny'; edit[`*/${name}`] = 'deny'; }
+  // 有目录列不出或没扫完时，没扫到的受保护链接可能指向 skills，这时不放行，agent 目录照旧整个不许写。
+  if (!unreadable.length && !unscanned.length) {
+    for (const name of AGENT_DIRS) { edit[`${name}/skills/*`] = 'allow'; edit[`*/${name}/skills/*`] = 'allow'; }
+  }
+  // 通配规则也会拦普通 skills 目录里再嵌套的 agent skills，例如 src/skills/x/.agents/skills/y。
+  // 在 agent 目录的非 skills 子目录里再嵌套 agent skills 时仍放行，例如 .agents/plugins/x/.agents/skills/y。
+  for (const name of PROTECTED_DIRS) { deny(`*/skills/${name}`); deny(`*/skills/*/${name}`); }
+  for (const name of PROTECTED_FILES) { edit[`*/skills/${name}`] = 'deny'; edit[`*/skills/*/${name}`] = 'deny'; }
+  for (const name of NON_AGENT_DIRS) { edit[`${name}/*/skills/*`] = 'deny'; edit[`*/${name}/*/skills/*`] = 'deny'; }
   for (const rule of ['/*', '..', '../*']) edit[rule] = 'deny';
   const git = gitWriteDirs(cwd);
   for (const dir of [...git.dirs, ...git.worktrees]) {
     const safe = safeWritePath(dir);
-    deny(safe);
+    denyScanned(safe);
     if (safe !== dir || git.worktrees.has(dir)) gitBlocked.push(safe);
   }
-  for (const file of paths.keys()) deny(file);
   // Windows 短名和 NTFS 流写法都能绕过仅用原名的规则。
-  if (process.platform === 'win32') Object.assign(edit, { '*~*': 'deny', '*:*': 'deny' });
-  if (size(userConfig) + size(JSON.stringify(edit)) + FIXED_RULES_ROOM > ENV_LIMIT) throw new Error(M.opencodeConfigTooLarge(ENV_LIMIT));
+  const windowsRules = process.platform === 'win32' ? { '*~*': 'deny', '*:*': 'deny' } : {};
+  // 整份注入配置（加上用户自己的 OPENCODE_CONFIG_CONTENT）要装进一个环境变量：Windows 按字符算，其他平台按字节算。
+  const userConfig = process.env.OPENCODE_CONFIG_CONTENT ?? '';
+  const size = (text) => process.platform === 'win32' ? text.length : Buffer.byteLength(text);
+  const fixedSize = size(JSON.stringify({ ...edit, ...windowsRules }));
+  const budget = Math.min(WRITE_RULES_BUDGET, ENV_LIMIT - size(userConfig) - OTHER_CONFIG_ROOM - fixedSize);
+  if (budget <= 0) throw new Error(M.opencodeConfigTooLarge(ENV_LIMIT));
+  boundWritePaths(paths, budget);
+  for (const file of paths.keys()) denyScanned(file);
+  Object.assign(edit, windowsRules);
+  if (size(userConfig) + size(JSON.stringify(edit)) + OTHER_CONFIG_ROOM > ENV_LIMIT) throw new Error(M.opencodeConfigTooLarge(ENV_LIMIT));
   const blocked = new Set(gitBlocked);
   for (const [file, wholeDirectory] of paths) if (wholeDirectory) blocked.add(file);
   return { edit, links: links.map((link) => link.path), blocked: [...blocked] };
@@ -603,6 +633,7 @@ function validate(agent, key, check, text) {
 
 export default {
   type: 'opencode cli', capabilities, readonlyLevel, channel: M.channel.opencode,
+  writeProtected: WRITE_PROTECTED,
   validate,
   status: (agent) => ({ bin: agent.bin || opencodeCommand(agent).file, run_access: agent.run_access ?? null }),
   check: checkOpencodeAgent,

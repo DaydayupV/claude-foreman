@@ -5,19 +5,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { AGENT_DIRS, protectedSegment } from './protected-paths.mjs';
 
 const WINDOWS = process.platform === 'win32';
 const READ_TOOLS = new Set(['Read', 'Glob', 'Grep']);
 const WRITE_TOOLS = new Set(['Write', 'Edit']);
-const PROTECTED_DIRS = new Set(['.git', '.codebuddy', '.claude']);
+export const PROTECTED_DIRS = new Set(['.git', '.codebuddy', '.claude']);
 const OUTSIDE = 'path is outside the project';
-const PROTECTED = 'path is in a protected location (.git, .codebuddy, .claude, or foreman or CodeBuddy settings)';
+const PROTECTED = 'path is in a protected location (.git, .codebuddy, .claude, an agent config folder outside its skills/, or foreman or CodeBuddy settings)';
 const AMBIGUOUS = 'path has a . or .. segment or a name ending in a dot or space; use a plain path inside the project';
 const UNRESOLVED = 'cannot resolve the path safely';
 const deny = reason => ({ decision: 'deny', reason: 'foreman guard: ' + reason });
 const share = value => WINDOWS && /^(?:\\\\|\/\/)[^\\/]+[\\/]+[^\\/]+/.test(value);
 const segments = value => value.split(/[\\/]+/);
-const hasProtectedName = value => value.split(path.sep).some(part => PROTECTED_DIRS.has(part.toLowerCase()));
+const hasProtectedName = value => protectedSegment(value.split(path.sep), PROTECTED_DIRS) !== null;
 
 export function codebuddyConfigDir() {
   const configured = process.env.CODEBUDDY_CONFIG_DIR;
@@ -60,21 +61,57 @@ const inside = (root, target) => {
   return relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
 };
 
+// Scan ordinary agent folders at the project root and skip the top-level skills subtree.
+function collectAgentLinkTargets(root, folder, targets) {
+  const name = path.basename(folder), pending = [folder];
+  let scanned = 0;
+  while (pending.length) {
+    const dir = pending.pop(), entries = fs.opendirSync(dir);
+    try {
+      for (let entry; (entry = entries.readSync());) {
+        if (++scanned > 5000) {
+          targets.push({ name, dir: folder, whole: true, capped: true });
+          return;
+        }
+        const file = path.join(dir, entry.name);
+        if (entry.isSymbolicLink()) {
+          if (share(fs.readlinkSync(file))) continue;
+          const target = realPath(file);
+          if (inside(root, target)) targets.push({ name, dir: target, whole: true });
+        } else if (entry.isDirectory() && !(dir === folder && entry.name.toLowerCase() === 'skills')) pending.push(file);
+      }
+    } finally { entries.closeSync(); }
+  }
+}
+
 function protectedTargets(root) {
   const targets = [];
   for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
-    const name = entry.name.toLowerCase();
-    if (!PROTECTED_DIRS.has(name)) continue;
+    const name = entry.name.toLowerCase(), agent = AGENT_DIRS.includes(name);
+    if (!PROTECTED_DIRS.has(name) && !agent) continue;
     const file = path.join(root, entry.name);
+    if (agent && entry.isDirectory()) {
+      collectAgentLinkTargets(root, file, targets);
+      continue;
+    }
     const linked = entry.isSymbolicLink();
     if (linked && share(fs.readlinkSync(file))) continue;
     const target = linked ? realPath(file) : file;
-    if (linked) targets.push(target);
+    if (linked) targets.push({ name: entry.name, dir: target });
     if (name !== '.git' || !(linked ? fs.statSync(target, { throwIfNoEntry: false })?.isFile() : entry.isFile())) continue;
     const text = fs.readFileSync(target, 'utf8');
     // Git preserves spaces in the directory name and strips only trailing line breaks.
     const dir = text.startsWith('gitdir: ') && text.slice('gitdir: '.length).replace(/[\r\n]+$/, '');
-    if (dir && !share(dir)) targets.push(realPath(path.resolve(path.dirname(target), dir)));
+    if (dir && !share(dir)) targets.push({ name, dir: realPath(path.resolve(path.dirname(target), dir)) });
+  }
+  // When an agent folder couldn't be scanned completely, an unseen link may point into any agent folder's skills,
+  // so every agent folder at the root is protected whole again.
+  if (targets.some(target => target.capped)) {
+    for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+      if (!AGENT_DIRS.includes(entry.name.toLowerCase())) continue;
+      const file = path.join(root, entry.name);
+      for (const dir of new Set([file, realPath(file)])) if (inside(root, dir)) targets.push({ name: entry.name, dir, whole: true, capped: true });
+    }
   }
   return targets;
 }
@@ -125,11 +162,13 @@ export function toolDecision(mode, root, event, options) {
       if (!inside(realRoot, target)) return deny(OUTSIDE);
       if (!writing) continue;
       const base = [project, realRoot].find(dir => inside(dir, candidate));
-      if (hasProtectedName(base ? path.relative(base, candidate) : candidate) || hasProtectedName(path.relative(realRoot, target))) return deny(PROTECTED);
+      const written = base ? path.relative(base, candidate) : candidate;
+      if (hasProtectedName(written) || hasProtectedName(path.relative(realRoot, target))) return deny(PROTECTED);
       if (!path.isAbsolute(options.runsDir)) return deny(UNRESOLVED);
       const owned = [path.join(os.homedir(), '.claude', 'foreman'), codebuddyConfigDir(), options.runsDir].filter(dir => !share(dir));
       if (owned.some(dir => inside(dir, candidate) || inside(realPath(dir), target))
-        || protectedTargets(realRoot).some(dir => inside(dir, target))) return deny(PROTECTED);
+        || protectedTargets(realRoot).some(({ name, dir, whole, capped }) => capped && inside(dir, path.resolve(realRoot, written))
+          || inside(dir, target) && (whole || hasProtectedName(path.join(name, path.relative(dir, target)))))) return deny(PROTECTED);
       const stat = fs.statSync(target, { throwIfNoEntry: false });
       if (stat?.isFile() && stat.nlink > 1) return deny('file has other hard links; it may change a file outside the project');
     }

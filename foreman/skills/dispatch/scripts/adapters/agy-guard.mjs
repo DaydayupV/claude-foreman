@@ -1,4 +1,4 @@
-// foreman 1.2.0 的 agy 守卫；正文 sha256: b5ee91a043d68bbcc984836dba1bebf035e1aee95c87c6815dbdb926c83db912
+// foreman 1.2.0 的 agy 守卫；正文 sha256: a6c23a28c8ca19e193aed8b8a0b97f16ceb73ce4d621d99766cae23e3acd8b47
 // 只依赖 Node 内置模块，复制到用户目录后仍可独立运行。
 import fs from 'node:fs';
 import os from 'node:os';
@@ -12,8 +12,24 @@ const KEYS = { read_file: READ_KEYS, view_file: READ_KEYS, edit_file: ['Path', '
   write_file: ['Path', 'Content', 'Overwrite'], run_command: ['CommandLine', 'WaitMsBeforeAsync', 'toolSummary'],
   search_web: ['query', 'domain', 'toolSummary'], read_url_content: ['Url', 'toolSummary'],
   invoke_subagent: ['Prompt', 'Role', 'TypeName', 'toolSummary'] };
-// 写进这些目录等于改 git、Claude Code、agy 的配置或钩子，能绕开“edit 档不跑命令”，被忽略的文件在验收的 diff 里也看不到。
-const PROTECTED_DIRS = new Set(['.git', '.claude', '.gemini', '.agents', '.agent', '_agents', '_agent']);
+// 保护 git、Claude Code 和 agy 的配置及钩子；agent 目录里只有 skills 下的内容可以写。
+const AGENT_DIRS = ['.agents', '.agent', '_agents', '_agent'];
+const PROTECTED_DIRS = new Set(['.git', '.claude', '.gemini']);
+
+// 安装后的守卫独立运行，此处与 protected-paths.mjs 保持同样的判断。
+function protectedSegment(parts, protectedDirs) {
+  const names = Array.isArray(protectedDirs) ? new Set(protectedDirs) : protectedDirs;
+  let inAgentSkills = false;
+  for (const [index, part] of parts.entries()) {
+    const name = part.toLowerCase();
+    if (names.has(name)) return part;
+    if (!AGENT_DIRS.includes(name)) continue;
+    if (inAgentSkills || parts[index + 1]?.toLowerCase() !== 'skills' || index + 2 >= parts.length) return part;
+    inAgentSkills = true;
+  }
+  return null;
+}
+
 const object = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const deny = (reason) => ({ decision: 'deny', reason: `foreman guard: ${reason}` });
 // 网络共享的根（\\服务器\共享），用来在碰文件系统之前判断：访问共享会让 Windows 先连上对方、送出登录凭据。
@@ -63,11 +79,38 @@ function gitdirOf(file) {
   const text = fs.readFileSync(file, 'utf8');
   return text.startsWith('gitdir: ') ? text.slice('gitdir: '.length).replace(/[\r\n]+$/, '') : null;
 }
+
+// 只扫根上的普通 agent 目录，跳过直接的 skills 子树。受保护的链接落点整个不许写。
+function collectAgentLinkTargets(root, folder, targets) {
+  const name = path.basename(folder), pending = [folder];
+  let scanned = 0;
+  while (pending.length) {
+    const dir = pending.pop(), entries = fs.opendirSync(dir);
+    try {
+      for (let entry; (entry = entries.readSync());) {
+        if (++scanned > 5000) {
+          targets.push({ name, dir: folder, whole: true, capped: true });
+          return;
+        }
+        const file = path.join(dir, entry.name);
+        if (entry.isSymbolicLink()) {
+          // 项目在网络共享上时，同一共享里的链接照样要查落点；别的共享不在项目里，不用管。
+          const link = fs.readlinkSync(file), linkShare = share(link);
+          if (linkShare && linkShare !== share(root)) continue;
+          const target = linkShare ? realPath(path.resolve(link)) : realPath(file, true);
+          if (within(root, target)) targets.push({ name, dir: target, whole: true });
+        } else if (entry.isDirectory() && !(dir === folder && entry.name.toLowerCase() === 'skills')) pending.push(file);
+      }
+    } finally { entries.closeSync(); }
+  }
+}
+
 // 项目根上的受保护目录如果是链接，或者 .git 是写着 gitdir: 的文件（工作树、--separate-git-dir），真正被 git、Claude Code、agy
 // 读取的目录在别处，按名字查不到，也要拦。只认项目里的目标：项目外的本来就写不进去。
 function protectedTargets(root) {
   const targets = [];
-  for (const name of PROTECTED_DIRS) {
+  const agentDirs = fs.readdirSync(root).filter((name) => AGENT_DIRS.includes(name.toLowerCase()));
+  for (const name of [...PROTECTED_DIRS, ...agentDirs]) {
     const entry = path.join(root, name), stat = fs.lstatSync(entry, { throwIfNoEntry: false });
     if (!stat) continue;
     let target = null;
@@ -82,10 +125,18 @@ function protectedTargets(root) {
         target = gitdirOf(file);
       }
     } else if (name === '.git' && stat.isFile()) target = gitdirOf(entry);
+    else if (stat.isDirectory() && AGENT_DIRS.includes(name.toLowerCase())) collectAgentLinkTargets(root, entry, targets);
     if (!target || share(target)) continue;
     // 按真实落点判断在不在项目里：经项目外的别名绕回项目的也算。
     const dir = realPath(path.resolve(root, target));
     if (within(root, dir)) targets.push({ name, dir });
+  }
+  // 有 agent 目录没扫完时，没扫到的链接可能指向任何一个 agent 目录的 skills：退回旧做法，根上的 agent 目录整个不许写。
+  if (targets.some((t) => t.capped)) {
+    for (const name of agentDirs) {
+      const entry = path.join(root, name);
+      for (const dir of new Set([entry, realPath(entry)])) if (within(root, dir)) targets.push({ name, dir, whole: true, capped: true });
+    }
   }
   return targets;
 }
@@ -288,15 +339,23 @@ function decide(input, policy) {
     if (!writing) continue;
     if (owned.some((dir) => within(dir, target))) return deny(`${args.Path} is in agy's or foreman's own settings or run records, which agy tasks may not change`);
     if (inProject) {
-      // 段名按写法本身和真实路径各查一遍：经普通名字的链接指进受保护目录，或者经受保护目录名的链接指到别处，都要拦。
-      // 写法本身的段名：工具路径可能按策略里的根来写，也可能按真实的根来写，两种都查。
-      const written = [path.resolve(policy.root), root].flatMap((base) => inside(base, path.resolve(candidate))
-        ? path.relative(base, path.resolve(candidate)).split(path.sep) : []);
-      const names = [...path.relative(root, target).split(path.sep), ...written];
-      const protectedDir = names.find((part) => PROTECTED_DIRS.has(part.toLowerCase())) ?? guarded.find(({ dir }) => within(dir, target))?.name;
+      // 真实路径、按两个项目根写出的路径、受保护入口指向的路径分别查段名，以免把不同路径的段拼成 skills 例外。
+      const written = [];
+      for (const base of [path.resolve(policy.root), root]) {
+        if (inside(base, normalized)) written.push(path.relative(base, normalized));
+      }
+      const paths = [path.relative(root, target), ...written].map((relative) => relative.split(path.sep));
+      for (const { name, dir, whole, capped } of guarded) {
+        if (within(dir, target) || capped && written.some((relative) => inside(dir, path.join(root, relative)))) {
+          paths.push(whole ? [name] : [name, ...path.relative(dir, target).split(path.sep)]);
+        }
+      }
+      const protectedDir = paths.map((parts) => protectedSegment(parts, PROTECTED_DIRS)).find(Boolean);
       if (protectedDir) return deny(`${args.Path} is in a protected folder (${protectedDir}) that agy tasks may not change`);
     }
     if (inAdded) return deny(`${args.Path} is in a folder added for reading only`);
+    const stat = fs.statSync(target, { throwIfNoEntry: false });
+    if (stat?.isFile() && stat.nlink > 1) return deny(`${args.Path} has other hard links; writing it could change another file, possibly a protected one`);
   }
   return { decision: 'allow' };
 }

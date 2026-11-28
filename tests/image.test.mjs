@@ -311,6 +311,24 @@ test('image 只从计划启动并要求 scope，generate 的元数据、执行�
   assert.equal(state.state, 'complete'); assert.equal(state.route, 1); assert.equal(state.seats[0].stale, null);
 });
 
+test('draw 图像计划及续接继承的受保护 scope 在启动前拒绝', async (t) => {
+  const h = sandbox(t), c = configure(h);
+  c.agents.oc = { ...opencodeAgent(), run_access: 'edit' };
+  c.modules.default.image.draw = [{ agent: 'oc' }];
+  h.config(c); answer(h, 4);
+  const p = output(await h.bridge(planArgs(h, 'draw', 4, ['oc'])));
+  const scope = '.agents/hooks.json', message = M.scopeProtected('oc', '`.agents/hooks.json`（受保护：.agents）');
+  const s = h.scenario({ last_message: report });
+  failed(await h.bridge(launch(p, ['--scope', scope]), { env: s.env }), message);
+  assert.deepEqual(h.records(), []);
+  const parent = '20000101-image-scope';
+  seedRun(h, parent, { agent: 'oc', agent_type: 'opencode cli', model: c.agents.oc.model, module: 'image', cell: 'draw',
+    step: 'draw', route: 4, plan: p.plan_id, seat: 1, group: p.group, scope: [scope], run_access: 'edit' }, { report });
+  failed(await h.bridge(['resume', '--run', parent, '--brief', '-', '--reason', 'rework'], { env: s.env }), message);
+  assert.deepEqual(s.calls(), []);
+  assert.deepEqual(h.records().map((m) => m.id), [parent]);
+});
+
 test('图像续接沿用格子、路线、计划及席位并排除旧图片，用户和项目空格均拒绝', async (t) => {
   const h = sandbox(t), c = configure(h); answer(h, 2);
   const p = output(await h.bridge(planArgs(h))), firstScenario = h.scenario({ images: ['old.png'] });

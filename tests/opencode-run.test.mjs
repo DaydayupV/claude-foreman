@@ -5,9 +5,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { sandbox, plannedSandbox, baseConfig, opencodeAgent, apiAgent, taskArgs, output, failed, json, read, write, poll, seedRun, ROOT, MESSAGES } from './helpers.mjs';
+import { agentConfigLinks, agentPathCases, agentShortName } from './fixtures/protected-paths.mjs';
 import { discussion, report, review } from './fixtures/reports.mjs';
 import { normalize } from '../foreman/skills/dispatch/scripts/board/feed.mjs';
 import { outsideLinks, scanLinks, resolveRealPath } from '../foreman/skills/dispatch/scripts/util.mjs';
+import { AGENT_DIRS, protectedSegment } from '../foreman/skills/dispatch/scripts/adapters/protected-paths.mjs';
 const M = MESSAGES.zh;
 const D = { ...MESSAGES.en, ...displayText }; // 实时查看、status 和开工那一行的显示文字中英两个插件一样，用英文那一套
 const configure = (h, access = 'edit') => {
@@ -22,14 +24,24 @@ const tool = (name, input, files, status = 'completed') => ({ files,
   event: { type: 'tool_use', part: { tool: name, state: { status, input, output: 'synthetic output' } } } });
 const windows = process.platform === 'win32';
 const windowsWriteRules = [['*~*', 'deny'], ['*:*', 'deny']];
+const protectedDirs = ['.git', '.claude', '.opencode', '.codebuddy', '.gemini', '.agents', '.agent', '_agents', '_agent', '.pnpm', '.pnpm-store'];
+const protectedFiles = ['opencode.json', 'opencode.jsonc'];
 const protectedRules = [
-  ...['.git', '.claude', '.opencode', '.codebuddy', '.gemini', '.agents', '.agent', '_agents', '_agent', '.pnpm', '.pnpm-store'].flatMap((name) => [name, `${name}/*`, `*/${name}`, `*/${name}/*`]),
-  ...['opencode.json', 'opencode.jsonc'].flatMap((name) => [name, `*/${name}`]),
+  ...protectedDirs.flatMap((name) => [name, `${name}/*`, `*/${name}`, `*/${name}/*`]),
+  ...protectedFiles.flatMap((name) => [name, `*/${name}`]),
 ].map((rule) => [rule, 'deny']);
+const skillsRules = [
+  ...['.agents', '.agent', '_agents', '_agent'].flatMap((name) => [[`${name}/skills/*`, 'allow'], [`*/${name}/skills/*`, 'allow']]),
+  ...[
+    ...protectedDirs.flatMap((name) => [`*/skills/${name}`, `*/skills/${name}/*`, `*/skills/*/${name}`, `*/skills/*/${name}/*`]),
+    ...protectedFiles.flatMap((name) => [`*/skills/${name}`, `*/skills/*/${name}`]),
+    ...['.git', '.claude', '.opencode', '.codebuddy', '.gemini', '.pnpm', '.pnpm-store'].flatMap((name) => [`${name}/*/skills/*`, `*/${name}/*/skills/*`]),
+  ].map((rule) => [rule, 'deny']),
+];
 const fixedWriteRules = [['/*', 'deny'], ['..', 'deny'], ['../*', 'deny']];
 const denyPaths = (paths) => paths.flatMap((file) => [[file, 'deny'], [`${file}/*`, 'deny']]);
 const editRules = (linkRules = [], gitDirs = [], platform = process.platform) =>
-  [['*', 'allow'], ...protectedRules, ...fixedWriteRules, ...denyPaths(gitDirs), ...linkRules, ...(platform === 'win32' ? windowsWriteRules : [])];
+  [['*', 'allow'], ...protectedRules, ...skillsRules, ...fixedWriteRules, ...denyPaths(gitDirs), ...linkRules, ...(platform === 'win32' ? windowsWriteRules : [])];
 const permissions = (access, websearch = false, gitDirs = []) => ({ '*': 'deny', read: 'allow', grep: 'allow', glob: 'allow', list: 'allow',
   webfetch: 'allow', ...(websearch ? { websearch: 'allow' } : {}), edit: Object.fromEntries(editRules([], gitDirs)),
   worktree_remove: 'deny', worktree_create: 'deny', ...(access === 'shell' ? { shell: 'allow' } : {}) });
@@ -38,6 +50,62 @@ const injectedPermission = (call) => {
   const agentName = call.args[call.args.indexOf('--agent') + 1];
   return JSON.parse(call.env.OPENCODE_CONFIG_CONTENT).agent[agentName].permission;
 };
+
+function matchEdit(edit, file) {
+  const flags = process.platform === 'linux' ? '' : 'i';
+  return Object.entries(edit).findLast(([rule]) => {
+    const pattern = rule.split('*').map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*');
+    return new RegExp(`^${pattern}$`, flags).test(file);
+  })?.[1];
+}
+
+test('opencode 的 skills 例外保留配置、越界路径和链接的拒绝优先级', async (t) => {
+  const h = sandbox(t); configure(h);
+  fs.mkdirSync(path.join(h.cwd, 'sub/.agents'), { recursive: true });
+  dirLink(path.join(h.cwd, 'sub/.agents'), path.join(h.cwd, 'agent-alias'));
+  const scope = '.agents/skills/x', s = h.scenario({ last_message: report });
+  const start = () => h.bridge(taskArgs(h, 'run', ['--scope', scope]), { env: s.env });
+  const r = output(await start());
+  assert.equal(r.status, 'done');
+  const edit = injectedPermission(runs(s)[0]).edit;
+  for (const [file, segment] of agentPathCases) {
+    const value = process.platform === 'linux' ? file.toLowerCase() : file;
+    assert.equal(matchEdit(edit, value), segment === null ? 'allow' : 'deny', file);
+  }
+  for (const file of ['../.agents/skills/x/SKILL.md', 'src/../.agents/hooks.json', 'agent-alias/hooks.json',
+    'agent-alias/skills/x/SKILL.md', '.agents/skills/x/opencode.jsonc', 'src/skills/x/.agents/skills/y']) {
+    assert.equal(matchEdit(edit, file), 'deny', file);
+  }
+  assert.equal(matchEdit(edit, '.agents/plugins/x/.agents/skills/y'), 'allow');
+
+  fs.mkdirSync(path.join(h.cwd, 'agent-data'));
+  dirLink(path.join(h.cwd, 'agent-data'), path.join(h.cwd, '.agents'));
+  output(await start());
+  const linkedEdit = injectedPermission(runs(s)[1]).edit;
+  assert.equal(matchEdit(linkedEdit, '.agents/mcp_config.json'), 'deny');
+  assert.equal(matchEdit(linkedEdit, '.agents/skills/x/SKILL.md'), 'deny');
+  assert.equal(matchEdit(linkedEdit, 'agent-data/skills/x/SKILL.md'), 'deny');
+});
+
+test('opencode 拒绝配置链接的真实和悬空落点，同一 skill 的其他文件仍可写', async (t) => {
+  const h = sandbox(t); configure(h);
+  const { blocked, allowed, outside } = agentConfigLinks(h, t);
+  const s = h.scenario({ last_message: report });
+  output(await h.bridge(taskArgs(h), { env: s.env }));
+  const edit = injectedPermission(runs(s)[0]).edit;
+  for (const file of blocked) assert.equal(matchEdit(edit, file), 'deny', file);
+  assert.equal(matchEdit(edit, allowed), 'allow');
+  assert.equal(matchEdit(edit, outside), 'allow');
+});
+
+test('opencode 在 Windows 拒绝经 8.3 短名写入 agent 配置', { skip: !windows && '只有 Windows 支持 8.3 短名' }, async (t) => {
+  const h = sandbox(t); configure(h);
+  const name = agentShortName(h);
+  if (!name) return t.skip('测试目录所在卷没有给 .agents 生成 8.3 短名');
+  const s = h.scenario({ last_message: report });
+  output(await h.bridge(taskArgs(h), { env: s.env }));
+  assert.equal(matchEdit(injectedPermission(runs(s)[0]).edit, `${name}/hooks.json`), 'deny');
+});
 
 test('opencode step_finish 在运行中写分段用量，缺 tokens 时跳过并保留当前步骤', async (t) => {
   const h = sandbox(t); configure(h); h.initGit();
@@ -345,7 +413,7 @@ test('opencode 拒绝列不出的目录、扫满时正在扫的目录和队列�
     const edits = [];
     let scans = 0;
     const r = await vm.runInNewContext(`${constants}\n${rules}\n${session}\nopencodeSession(run, {}, 'foreman-run');`, {
-      fs, path, M, Buffer, resolveRealPath, process: { platform, env: {} }, WRITE_SCAN_LIMIT: limit, capabilities: {},
+      fs, path, M, Buffer, AGENT_DIRS, protectedSegment, resolveRealPath, process: { platform, env: {} }, WRITE_SCAN_LIMIT: limit, capabilities: {},
       spawnSync: () => ({ status: 128 }), opencodeWebsearchReady: () => false,
       run: { started: 0, ctx: { cwd: h.cwd, dir: h.home, agent: {}, kind: 'exec', model: 'model' }, meta: {} },
       scanLinks: (cwd, options) => { scans++; return scanLinks(cwd, options); },
@@ -365,7 +433,10 @@ test('opencode 拒绝列不出的目录、扫满时正在扫的目录和队列�
     assert.equal(scans, 1);
     assert.equal(edits.length, 2);
     assert.equal(Object.getPrototypeOf(edits[0]), null);
-    assert.deepEqual(Object.entries(edits[0]), editRules(denyPaths(['outlink', ...blocked]), [], platform));
+    // 扫描不完整时不放行 agent 目录的 skills，其余规则不变。
+    assert.deepEqual(Object.entries(edits[0]), editRules(denyPaths(['outlink', ...blocked]), [], platform)
+      .filter(([rule, action]) => action !== 'allow' || rule === '*'));
+    assert.equal(matchEdit(edits[0], '.agents/skills/x/SKILL.md'), 'deny');
     assert.equal(edits[1], undefined);
     assert.deepEqual([...r.notes], [M.opencodeLinksDenied('outlink'), M.opencodeWriteBlocked(M.list(blocked))]);
   }
@@ -413,9 +484,20 @@ test('opencode 根目录规则超预算或名字无法表示时拒绝启动子�
   }
 });
 
+test('opencode 无链接时保留约 25,000 字符的用户配置并正常派出', async (t) => {
+  const h = sandbox(t); configure(h); h.initGit();
+  const user = { agent: { example: { description: 'x'.repeat(25000) } } };
+  const s = h.scenario({ last_message: report });
+  const r = output(await h.bridge(taskArgs(h), { env: { ...s.env, OPENCODE_CONFIG_CONTENT: JSON.stringify(user) } }));
+  assert.equal(r.status, 'done');
+  const injected = runs(s)[0].env.OPENCODE_CONFIG_CONTENT;
+  assert.ok(injected.length < 32000);
+  assert.deepEqual(JSON.parse(injected).agent.example, user.agent.example);
+});
+
 test('opencode 注入配置会超过环境变量上限时拒绝启动', async (t) => {
   const h = sandbox(t); configure(h);
-  // 留出的余量是 4000：用户配置超过上限减去余量，就装不下任何规则了。
+  // 算上固定规则与非 edit 部分的预留后，用户配置已耗尽预算。
   const limit = windows ? 32000 : 120000, filler = windows ? 29000 : 117000;
   const s = h.scenario({ last_message: report });
   const r = output(await h.bridge(taskArgs(h), { env: { ...s.env, OPENCODE_CONFIG_CONTENT: JSON.stringify({ theme: 'x'.repeat(filler) }) } }), 1);

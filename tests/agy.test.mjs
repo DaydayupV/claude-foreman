@@ -5,9 +5,12 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import vm from 'node:vm';
 import { plannedSandbox as sandbox, baseConfig, taskArgs, output, failed, read, lines, write, poll, ROOT, AGY, MESSAGES, seedRun } from './helpers.mjs';
+import { agentConfigLinks, agentPathCases, agentShortName, fillAgentConfig } from './fixtures/protected-paths.mjs';
 import { discussion, report } from './fixtures/reports.mjs';
 import { AGY_EFFORTS, splitAgyModel, agyFamilies, agyModelId } from '../foreman/skills/dispatch/scripts/adapters/agy-models.mjs';
+import { protectedSegment } from '../foreman/skills/dispatch/scripts/adapters/protected-paths.mjs';
 
 const SCRIPTS = path.join(ROOT, 'foreman/skills/dispatch/scripts'), GUARD = path.join(SCRIPTS, 'adapters/agy-guard.mjs'), M = MESSAGES.zh;
 const agent = () => ({ type: 'agy cli', model: 'gemini-3.8-flash', bin: AGY });
@@ -397,6 +400,83 @@ test('agy 写入保护只比较项目根以内的路径段', (t) => {
 });
 
 const ambiguousReason = (target) => `foreman guard: ${target} has a . or .. segment or a name ending in a dot or space; write to a plain absolute path`;
+
+test('agy 的内联受保护段判断和共享模块一致', () => {
+  const source = read(GUARD);
+  const inline = vm.runInNewContext(`${source.slice(source.indexOf('const AGENT_DIRS'), source.indexOf('const object'))}\nprotectedSegment;`);
+  const names = ['.git', '.claude', '.gemini'];
+  for (const [file, segment] of [...agentPathCases, ['.Gemini/.agent/skills/x', '.Gemini']]) {
+    const parts = file.split('/');
+    assert.equal(protectedSegment(parts, names), segment, file);
+    assert.equal(inline(parts, new Set(names)), segment, file);
+  }
+});
+
+test('agy 守卫只放行 agent 目录中 skills 下的内容，链接目标照样检查', (t) => {
+  const h = sandbox(t), p = policy(h, { access: 'edit' });
+  const check = (file, segment) => {
+    const Path = path.join(h.cwd, file);
+    assert.deepEqual(guard(h, p, 'write_file', { Path }), segment === null ? { decision: 'allow' } : {
+      decision: 'deny', reason: `foreman guard: ${Path} is in a protected folder (${segment}) that agy tasks may not change`,
+    }, file);
+  };
+  for (const [file, segment] of agentPathCases) check(file, segment);
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+  for (const [alias, dir] of [['agent-alias', 'sub/.agents'], ['.agents', 'agent-data']]) {
+    fs.mkdirSync(path.join(h.cwd, dir), { recursive: true });
+    fs.symlinkSync(path.join(h.cwd, dir), path.join(h.cwd, alias), linkType);
+  }
+  for (const base of ['agent-alias', '.agents', 'agent-data']) {
+    check(`${base}/hooks.json`, '.agents');
+    check(`${base}/skills/x/SKILL.md`, null);
+    check(`${base}/skills/x/.Agent/skills/y`, '.Agent');
+  }
+  const Path = `${h.cwd}/.agents/skills/x/../../hooks.json`;
+  assert.deepEqual(guard(h, p, 'edit_file', { Path }), { decision: 'deny', reason: ambiguousReason(Path) });
+});
+
+test('agy 守卫拦住 Windows 短名指向的 agent 配置', { skip: process.platform !== 'win32' && '只有 Windows 支持 8.3 短名' }, (t) => {
+  const h = sandbox(t), name = agentShortName(h);
+  if (!name) return t.skip('测试目录所在卷没有给 .agents 生成 8.3 短名');
+  const Path = path.join(h.cwd, name, 'hooks.json');
+  assert.deepEqual(guard(h, policy(h, { access: 'edit' }), 'write_file', { Path }), {
+    decision: 'deny', reason: `foreman guard: ${Path} is in a protected folder (.agents) that agy tasks may not change`,
+  });
+});
+
+test('agy 拒绝受保护链接的真实和悬空落点，扫描到上限后封住该 agent 的 skills', (t) => {
+  const h = sandbox(t), p = policy(h, { access: 'edit' });
+  const { blocked, allowed, outside, outsideAlias } = agentConfigLinks(h, t);
+  const check = (file, deny) => {
+    const Path = path.join(h.cwd, file), result = guard(h, p, 'write_file', { Path });
+    assert.deepEqual(result, deny ? {
+      decision: 'deny', reason: `foreman guard: ${Path} is in a protected folder (.agents) that agy tasks may not change`,
+    } : { decision: 'allow' }, file);
+  };
+  for (const file of blocked) check(file, true);
+  check(allowed, false);
+  check(outside, false);
+  const other = h.write('_agents/skills/y/SKILL.md', 'synthetic');
+  assert.deepEqual(guard(h, p, 'write_file', { Path: other }), { decision: 'allow' });
+  fillAgentConfig(h);
+  check(allowed, true);
+  check(outsideAlias, true);
+  check(outside, false);
+  // 一个 agent 目录没扫完时，其他 agent 目录的 skills 也一起封住。
+  assert.deepEqual(guard(h, p, 'write_file', { Path: other }), {
+    decision: 'deny', reason: `foreman guard: ${other} is in a protected folder (_agents) that agy tasks may not change`,
+  });
+});
+
+test('agy 拒绝写还有其他硬链接的文件，普通文件仍可写', (t) => {
+  const h = sandbox(t), p = policy(h, { access: 'edit' });
+  const linked = h.write('shared.txt', 'synthetic'), ordinary = h.write('ordinary.txt', 'synthetic');
+  fs.linkSync(linked, path.join(h.home, 'alias.txt'));
+  assert.deepEqual(guard(h, p, 'edit_file', { Path: linked }), {
+    decision: 'deny', reason: `foreman guard: ${linked} has other hard links; writing it could change another file, possibly a protected one`,
+  });
+  assert.deepEqual(guard(h, p, 'edit_file', { Path: ordinary }), { decision: 'allow' });
+});
 
 test('agy Windows 写入路径有段名以点或空格结尾时一律拒绝', { skip: process.platform !== 'win32' }, (t) => {
   const h = sandbox(t), p = policy(h, { access: 'edit' });
@@ -988,6 +1068,18 @@ for (const access of ['edit', 'shell']) test(`agy 执行 ${access} 使用执行�
     + (shell ? '' : `\n\n${M.agyFileList(tracked)}`);
   assert.equal(JSON.parse(request.stdin).message.content, prompt);
   assert.equal(read(path.join(r.run_dir, 'brief.md')), prompt);
+});
+
+test('agy 可以派出带 agent skills scope 的任务并编辑 skill', async (t) => {
+  const h = sandbox(t), scope = '.agents/skills/x', file = `${scope}/references/y.md`;
+  configure(h, (c) => { c.agents.agy.run_access = 'edit'; c.modules.default.run.complex = [{ agent: 'agy', effort: 'high' }]; });
+  await install(h);
+  const Path = h.write(file, 'before');
+  h.initGit();
+  const s = h.scenario({ steps: [{ tool: { name: 'edit_file', args: { Path, Target: 'before', Replacement: 'after' } } }] });
+  const r = output(await h.bridge(taskArgs(h, 'run', ['--scope', scope]), { env: s.env }));
+  assert.equal(r.status, 'done');
+  assert.equal(read(Path), 'after');
 });
 
 test('agy 执行经项目外的链接写进项目时，改动按真实路径归属 agent', async (t) => {

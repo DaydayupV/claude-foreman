@@ -10,7 +10,7 @@ import { RUNS_ROOT, newRunDir, isCancelled, cancelSource, announceBoard } from '
 import { startRun, finishDiscussion, execute, eventWriter, runLimits, reportWithRepair, spawnCli, validateSchema } from '../runner.mjs';
 import { M, die, isObject, binCommand, pathCommand, npmEntry, killTree, readAttachments, filesOutside, outsideLinks, focusFiles, relativePath, closestMatches } from '../util.mjs';
 import { D, modelLabel, toolLabel } from '../format.mjs';
-import { codebuddyConfigDir } from './codebuddy-guard.mjs';
+import { codebuddyConfigDir, PROTECTED_DIRS } from './codebuddy-guard.mjs';
 
 // The npm package entry has no extension but is JavaScript; custom extensionless bins may be native executables.
 function codebuddyCommand(agent = {}) {
@@ -576,6 +576,7 @@ function validate(agent, key, check, text) {
 
 export default {
   type: 'codebuddy cli',
+  writeProtected: PROTECTED_DIRS,
   capabilities,
   readonlyLevel,
   channel: M.channel.codebuddy,

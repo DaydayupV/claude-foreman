@@ -9,6 +9,7 @@ import { boundedList, gitBashPath } from '../foreman/skills/dispatch/scripts/ada
 import { outsideLinks } from '../foreman/skills/dispatch/scripts/util.mjs';
 import { toolDecision } from '../foreman/skills/dispatch/scripts/adapters/codebuddy-guard.mjs';
 import { plannedSandbox as sandbox, seedRun, baseConfig, codebuddyAgent, taskArgs, output, failed, ROOT, MESSAGES } from './helpers.mjs';
+import { agentConfigLinks, agentPathCases, agentShortName, fillAgentConfig } from './fixtures/protected-paths.mjs';
 import { report, discussion } from './fixtures/reports.mjs';
 const M = MESSAGES.zh;
 const D = { ...MESSAGES.en, ...displayText }; // 显示文字中英两个插件一样，用英文那一套
@@ -507,7 +508,7 @@ test('显式 bin：npm 无扩展入口和 node shebang 用 node，原生文件�
 
 const fileTool = (tool_name, file_path) => ({ tool_name, tool_input: { file_path } });
 const OUTSIDE = 'foreman guard: path is outside the project';
-const PROTECTED = 'foreman guard: path is in a protected location (.git, .codebuddy, .claude, or foreman or CodeBuddy settings)';
+const PROTECTED = 'foreman guard: path is in a protected location (.git, .codebuddy, .claude, an agent config folder outside its skills/, or foreman or CodeBuddy settings)';
 const AMBIGUOUS = 'foreman guard: path has a . or .. segment or a name ending in a dot or space; use a plain path inside the project';
 const UNRESOLVED = 'foreman guard: cannot resolve the path safely';
 
@@ -610,6 +611,52 @@ test('守卫：保护目录的链接目标、gitdir 和 foreman 记录，并拒�
     assert.deepEqual(decide('local.txt'), { decision: 'deny', reason: 'foreman guard: file has other hard links; it may change a file outside the project' });
   }
   assert.equal(toolDecision('read', h.cwd, fileTool('Read', 'local.txt'), options).decision, null);
+});
+
+test('CodeBuddy 守卫只放行 agent 目录中 skills 下的内容，链接目标照样检查', (t) => {
+  const h = sandbox(t);
+  t.mock.method(os, 'homedir', () => h.home);
+  const decide = file => toolDecision('edit', h.cwd, fileTool('Write', file), { runsDir: h.runs });
+  const allow = { decision: 'allow', reason: 'project-local edit' }, deny = { decision: 'deny', reason: PROTECTED };
+  for (const [file, segment] of agentPathCases) assert.deepEqual(decide(file), segment === null ? allow : deny, file);
+  for (const file of ['.gemini/settings.json', '.opencode/plugin.mjs']) assert.deepEqual(decide(file), allow, file);
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+  for (const [alias, dir] of [['agent-alias', 'sub/.agents'], ['.agents', 'agent-data']]) {
+    fs.mkdirSync(path.join(h.cwd, dir), { recursive: true });
+    fs.symlinkSync(path.join(h.cwd, dir), path.join(h.cwd, alias), linkType);
+  }
+  for (const base of ['agent-alias', '.agents', 'agent-data']) {
+    assert.deepEqual(decide(`${base}/hooks.json`), deny);
+    assert.deepEqual(decide(`${base}/skills/x/SKILL.md`), allow);
+    assert.deepEqual(decide(`${base}/skills/x/.agent/skills/y`), deny);
+  }
+  assert.deepEqual(decide('.agents/skills/x/../../hooks.json'), { decision: 'deny', reason: AMBIGUOUS });
+});
+
+test('CodeBuddy 守卫拦住 Windows 短名指向的 agent 配置', { skip: process.platform !== 'win32' && '只有 Windows 支持 8.3 短名' }, (t) => {
+  const h = sandbox(t), name = agentShortName(h);
+  if (!name) return t.skip('测试目录所在卷没有给 .agents 生成 8.3 短名');
+  const event = fileTool('Edit', `${name}/hooks.json`);
+  assert.deepEqual(toolDecision('edit', h.cwd, event, { runsDir: h.runs }), { decision: 'deny', reason: PROTECTED });
+});
+
+test('CodeBuddy 拒绝受保护链接的真实和悬空落点，扫描到上限后封住该 agent 的 skills', (t) => {
+  const h = sandbox(t);
+  t.mock.method(os, 'homedir', () => h.home);
+  const { blocked, allowed, outside, outsideAlias } = agentConfigLinks(h, t);
+  const decide = file => toolDecision('edit', h.cwd, fileTool('Write', file), { runsDir: h.runs });
+  const allow = { decision: 'allow', reason: 'project-local edit' }, deny = { decision: 'deny', reason: PROTECTED };
+  for (const file of blocked) assert.deepEqual(decide(file), deny, file);
+  assert.deepEqual(decide(allowed), allow);
+  assert.deepEqual(decide(outside), allow);
+  h.write('_agents/skills/y/SKILL.md', 'synthetic');
+  assert.deepEqual(decide('_agents/skills/y/SKILL.md'), allow);
+  fillAgentConfig(h);
+  assert.deepEqual(decide(allowed), deny);
+  assert.deepEqual(decide(outsideAlias), deny);
+  assert.deepEqual(decide(outside), allow);
+  // 一个 agent 目录没扫完时，其他 agent 目录的 skills 也一起封住。
+  assert.deepEqual(decide('_agents/skills/y/SKILL.md'), deny);
 });
 
 test('守卫：Windows UNC 路径在文件系统调用之前拒绝', { skip: process.platform !== 'win32' }, (t) => {

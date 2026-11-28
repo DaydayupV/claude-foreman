@@ -11,6 +11,7 @@ import { instructionsDir, normalizeLanguage, resolveLanguage, userConfigFile } f
 import { acquireLockSync } from './locks.mjs';
 import { MESSAGES } from './messages.mjs';
 import { HERE, M, die, need, notice, resolveDir, readBrief, isGitRepo, isObject, isAscii, agentTypeOf, closestMatches, pathKey, pidExists, sleep } from './util.mjs';
+import { scopeProtection } from './adapters/protected-paths.mjs';
 
 // 只输出结果的子命令接到 head 这类提前关掉管道的命令上时，写 stdout 会抛 EPIPE：读的一方已经够了，安静退出，
 // 不打 Node 的堆栈。会派活、会改记录的子命令不这样处理（中途退出会丢掉收尾）
@@ -163,10 +164,18 @@ function dispatchProfile(o, module) {
   return { cwd, cfg, plan, profile };
 }
 
+function checkWriteScope(cwd, scopes, profile) {
+  const { writeProtected } = adapters[profile.agent.type];
+  if (!writeProtected) return;
+  const hits = scopeProtection(cwd, scopes, writeProtected);
+  if (hits.length) die(M.scopeProtected(profile.agentName, M.list(hits.map(({ scope, segment }) => M.scopeProtectedItem(scope, segment)))));
+}
+
 async function cmdRun(o) {
   if (isHostAgent(o.agent)) die(M.hostNotDispatchable);
   const { cwd, cfg, profile } = dispatchProfile(o, 'run');
   if (o.group != null && !o.scope.length) die(M.groupNeedsScope);
+  checkWriteScope(cwd, o.scope, profile);
   const addDirs = o['add-dir'].map(resolveDir);
   const brief = readBrief(o);
   return adapters[profile.agent.type].execute({ cfg, ...profile, mode: 'run', kind: 'exec', cwd, brief, addDirs, title: o.title, opts: o });
@@ -177,6 +186,7 @@ async function cmdImage(o) {
   if (!o.plan) die(M.imageNeedsPlan);
   if (o.level != null) die(M.imageNoLevel);
   const { cwd, cfg, profile, plan } = dispatchProfile(o, 'image');
+  checkWriteScope(cwd, o.scope, profile);
   // 路线是按 dispatch.confirm.image=auto 自动选的，用户后来改回了 ask：要先弹窗，不启动。返工续接（resume）不查
   if (plan.route_decision?.mode === 'auto' && cfg.dispatch.confirm.image !== 'auto') die(M.imageRouteAutoOff(plan.plan_id));
   if (!o.scope.length) die(M.imageNeedsScope);
@@ -257,6 +267,7 @@ async function cmdResume(o) {
     // 不在计划里的任务、等级没变时沿用上一轮实际用的推理强度（首轮 --effort high 的，续接不掉回默认）；换了等级按新等级的规则
     ...(!parent.meta.plan && parent.meta.effort !== undefined && o.level === (parent.meta.cell ?? parent.meta.level) ? { effort: parent.meta.effort } : {}),
   }, o, adapters, parent.meta.model, parent.meta.agent || 'codex', parent.meta.cell ?? parent.meta.level);
+  if (!discuss) checkWriteScope(parent.meta.cwd, o.scope, profile);
   return adapters[profile.agent.type].execute({ cfg, ...profile, scene, scene_why, mode: 'resume', kind, cwd: parent.meta.cwd, brief, addDirs,
     ...(image ? { step: parent.meta.step, route: parent.meta.route } : {}),
     title: o.title || parent.meta.title, parent: parent.id, parentDir: parent.dir, sessionId: parent.meta.session_id,

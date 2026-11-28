@@ -455,6 +455,7 @@ async function checkAgy(name, agent, efforts = [], catalog = () => agyCatalog(ag
   return { ...out, seconds: Number(((Date.now() - started) / 1000).toFixed(1)) };
 }
 export default { type: 'agy cli', capabilities, defaultMaxParallel: defaultMaxParallel('agy cli'), readonlyLevel: () => 'tools', channel: M.channel.agy, efforts: ['default', ...AGY_EFFORTS],
+  writeProtected: ['.git', '.claude', '.gemini'],
   listModelsArgs: ['models'], validate: (agent, key, check, text) => {
     const why = M.invalid;
     check(text(agent.model), `${key}.model`, why.modelName);

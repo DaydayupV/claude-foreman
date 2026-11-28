@@ -3,8 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { sandbox, taskArgs, output, failed, json, read, write, poll, baseConfig, seedRun, MESSAGES, ROOT } from './helpers.mjs';
+import { sandbox, taskArgs, output, failed, json, read, write, poll, baseConfig, seedRun, MESSAGES, ROOT, AGY, opencodeAgent, codebuddyAgent } from './helpers.mjs';
 import { report, usage, sessionStats, command } from './fixtures/reports.mjs';
+import { scopeProtection } from '../foreman/skills/dispatch/scripts/adapters/protected-paths.mjs';
 const M = MESSAGES.zh;
 const D = { ...MESSAGES.en, ...displayText }; // 实时查看、status 和开工那一行的显示文字中英两个插件一样，用英文那一套
 
@@ -135,6 +136,61 @@ test('组名非法、缺少写入范围和范围重叠均被拒绝', async (t) =
   failed(await h.bridge(taskArgs(h, 'run', ['--group', 'group-a', '--scope', 'src/child'])), M.scopeOverlap('group-a', '20000101-existing', ['src/child']));
   assert.equal(h.calls().length, 0);
   assert.equal(h.records().length, 1);
+});
+
+test('scope 按可能写入的下级路径检查，只比较项目内的字面路径', (t) => {
+  const h = sandbox(t), absolute = path.join(h.cwd, 'sub', '.GiT', 'config');
+  const scopes = ['.agents/skills', '.agents', '.agents/skills/x', '.agents/skills/x/.Agent/skills',
+    absolute, 'src\\OPENCODE.JSONC', '../.agents/hooks.json', path.join(h.home, '.agents', 'hooks.json')];
+  assert.deepEqual(scopeProtection(h.cwd, scopes, ['.git', 'opencode.jsonc']), [
+    { scope: '.agents', segment: '.agents' },
+    { scope: '.agents/skills/x/.Agent/skills', segment: '.Agent' },
+    { scope: absolute, segment: '.GiT' },
+    { scope: 'src\\OPENCODE.JSONC', segment: 'OPENCODE.JSONC' },
+  ]);
+});
+
+const writeScopeAgents = { agy: { type: 'agy cli', model: 'gemini-3.8-flash', bin: AGY }, oc: opencodeAgent(), cb: codebuddyAgent() };
+for (const [name, agent] of Object.entries(writeScopeAgents)) test(`${agent.type} 直派在启动前拒绝受保护 scope`, async (t) => {
+  const h = sandbox(t), c = baseConfig(), scope = '.agents/hooks.json';
+  c.agents[name] = { ...agent, run_access: 'edit' };
+  c.modules.default.run.complex = [{ agent: name }];
+  h.config(c);
+  const s = h.scenario({ structured: report });
+  failed(await h.bridge(taskArgs(h, 'run', ['--scope', scope]), { env: s.env }),
+    M.scopeProtected(name, '`.agents/hooks.json`（受保护：.agents）'));
+  assert.deepEqual(s.calls(), []);
+  assert.deepEqual(h.records(), []);
+  if (name === 'cb') {
+    const r = output(await h.bridge(taskArgs(h, 'run', ['--scope', '.agents/skills/x']), { env: s.env }));
+    assert.equal(r.status, 'done');
+    assert.ok(s.calls().some((call) => call.operation === 'run'));
+  }
+});
+
+test('run 计划席位和 resume 继承的 scope 在启动前检查', async (t) => {
+  const h = sandbox(t), c = baseConfig();
+  c.agents.oc = { ...opencodeAgent(), run_access: 'edit' };
+  c.modules.default.run.complex = [{ agent: 'oc' }];
+  h.config(c);
+  const plan = output(await h.bridge(['plan', '--cwd', h.cwd, '--module', 'run', '--cell', 'complex', '--group', 'scope-test', '--seat', 'oc']));
+  const s = h.scenario();
+  const planned = await h.bridge(['run', '--plan', plan.plan_id, '--seat', '1', '--brief', '-', '--scope', '.AgEnT', '--scope', 'opencode.jsonc'],
+    { env: { ...s.env, FOREMAN_LANG: 'en' } });
+  failed(planned, MESSAGES.en.scopeProtected('oc', '`.AgEnT` (protected: .AgEnT), `opencode.jsonc` (protected: opencode.jsonc)'));
+  const parent = '20000101-protected-scope';
+  seedRun(h, parent, { agent: 'oc', agent_type: 'opencode cli', model: c.agents.oc.model, scope: ['.agents/hooks.json'] });
+  failed(await h.bridge(['resume', '--run', parent, '--level', 'complex', '--reason', 'rework', '--brief', '-'], { env: s.env }),
+    M.scopeProtected('oc', '`.agents/hooks.json`（受保护：.agents）'));
+  assert.deepEqual(s.calls(), []);
+  assert.deepEqual(h.records().map((meta) => meta.id), [parent]);
+});
+
+test('codex 可以用整个 agent 目录作 scope', async (t) => {
+  const h = sandbox(t), s = h.scenario({ last_message: report });
+  const r = output(await h.bridge(taskArgs(h, 'run', ['--scope', '.agents', '--no-snapshot']), { env: s.env }));
+  assert.equal(r.status, 'done');
+  assert.equal(s.calls().length, 1);
 });
 
 test('达到协作方并发上限时拒绝新任务', async (t) => {
