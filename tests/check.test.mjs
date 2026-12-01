@@ -122,7 +122,7 @@ test('check Codex 真实探测发现 401 认证失败并给出修复提示，不
   assert.ok(r.agents.codex.fix.includes('401'));
 });
 
-test('check Codex 接受已完成的请求，空回复报错，模型和 low 按配置及清单传参', async (t) => {
+test('check Codex 接受已完成的请求，空回复报错，没写模型时不传 -m 和推理强度', async (t) => {
   const h = sandbox(t), c = baseConfig();
   c.agents.codex.model = null; h.config(c);
   fs.writeFileSync(path.join(h.home, '.codex/config.toml'), 'model = "native-model"\n');
@@ -134,7 +134,12 @@ test('check Codex 接受已完成的请求，空回复报错，模型和 low 按
   assert.equal(checked.model, 'native-model');
   assert.equal(checked.reply, '');
   const args = completed.calls().find((call) => call.operation === 'exec').args;
-  assert.ok(!args.includes('-m') && args.includes('model_reasoning_effort="low"'));
+  assert.ok(!args.includes('-m') && !args.some((a) => a.startsWith('model_reasoning_effort=')));
+  // 后来的空回复不冲掉已经收到的回复
+  const late = h.scenario({ last_message: ' ', steps: [{ event: { type: 'item.completed', item: { type: 'agent_message', text: 'OK' } } }] }, 'late');
+  const kept = output(await h.bridge(['check', '--agent', 'codex'], { env: late.env })).agents.codex;
+  assert.equal(kept.ok, true);
+  assert.equal(kept.reply, 'OK');
   const silent = h.scenario({ last_message: ' ' }, 'silent');
   assert.equal(output(await h.bridge(['check', '--agent', 'codex'], { env: silent.env }), 1).agents.codex.error, M.codexProbeNoReply);
 });
@@ -152,6 +157,9 @@ test('check Codex 只在发出 JSON 事件前拒绝 --ephemeral 时重试', asyn
   assert.deepEqual(flags(server), [true]);
   assert.equal(failed.error, message);
   assert.equal(failed.auth_error, true);
+  // 重连重试行里的 401 不算认证失败
+  const retried = h.scenario({ exit_code: 1, stderr: 'Reconnecting... 1/5: status 401\n' + tail, steps: [{ event: { type: 'turn.failed', error: { message: 'request timed out' } } }] }, 'retried');
+  assert.equal(output(await h.bridge(['check', '--agent', 'codex'], { env: retried.env }), 1).agents.codex.auth_error, undefined);
 });
 
 test('Codex ChatGPT 登录时保留 CODEX_API_KEY 并按 provider 给提示；401 派发归为 auth_failed', async (t) => {

@@ -572,8 +572,9 @@ function validate(agent, key, check, text) {
   check(text(agent.model), `${key}.model`, why.modelName);
   check(agent.bin == null || text(agent.bin), `${key}.bin`, why.stringOrNull);
   const configDir = agent.config_dir;
-  check(configDir == null || (text(configDir) && (/^~(?:[\\/]|$)/.test(configDir)
-    || (process.platform === 'win32' ? /^(?:[a-zA-Z]:[\\/]|[\\/]{2}[^\\/])/.test(configDir) : path.isAbsolute(configDir)))),
+  // ~ 后面只能接相对路径；Windows 上要带盘符，或是带服务器名和共享名的 UNC 路径
+  check(configDir == null || (text(configDir) && (/^~(?:[\\/]|$)/.test(configDir) ? !/^[a-zA-Z]:/.test(configDir.replace(/^~[\\/]*/, ''))
+    : process.platform === 'win32' ? /^(?:[a-zA-Z]:[\\/]|[\\/]{2}[^\\/]+[\\/]+[^\\/]+)/.test(configDir) : path.isAbsolute(configDir))),
     `${key}.config_dir`, why.absolutePathOrNull);
   check(agent.run_access === undefined || RUN_ACCESS.includes(agent.run_access), `${key}.run_access`, why.runAccess);
 }

@@ -515,7 +515,7 @@ test('agent.config_dir 隔离干净的 CodeBuddy 配置目录，不受默认 ~/.
   const r = output(await h.bridge(taskArgs(h, 'discuss', ['--agent', 'cb']), { env: s.env, input: '议题' }));
   assert.equal(r.status, 'done');
   assert.equal(fs.readFileSync(capture, 'utf8'), cleanDir);
-  for (const config_dir of [path.basename(cleanDir), ...(process.platform === 'win32' ? ['/drive-rooted'] : [])]) {
+  for (const config_dir of [path.basename(cleanDir), '~//C:/other', ...(process.platform === 'win32' ? ['/drive-rooted', '//server'] : [])]) {
     configure(h, { config_dir });
     failed(await h.bridge(['config']), M.configInvalid('agents.cb.config_dir', M.invalid.absolutePathOrNull));
   }

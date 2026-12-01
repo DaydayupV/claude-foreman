@@ -528,7 +528,7 @@ function probeCodexModel(agent, model, effort, cwd) {
       let ev;
       try { ev = JSON.parse(line); } catch { continue; }
       sawEvent = true;
-      if (ev.type === 'item.completed' && ev.item?.type === 'agent_message') reply = (ev.item.text || '').trim();
+      if (ev.type === 'item.completed' && ev.item?.type === 'agent_message') reply = (ev.item.text || '').trim() || reply;
       else if (ev.type === 'turn.completed') completed = true;
       else if (ev.type === 'turn.failed') failures.push(ev.error?.message || JSON.stringify(ev));
       else if (ev.type === 'error' && !isReconnect(ev.message)) errors.push(ev.message || JSON.stringify(ev));
@@ -538,7 +538,8 @@ function probeCodexModel(agent, model, effort, cwd) {
     const ok = !r.error && r.status === 0 && !failures.length && (completed || !!reply);
     const error = ok ? null : r.error?.message || failures.at(-1) || errors.at(-1)
       || (r.status === 0 ? M.codexProbeNoReply : stderrTail || `exit ${r.status}`);
-    const auth = [...failures, ...errors, stderr].some((message) => CODEX_AUTH_ERROR.test(message));
+    // stderr 和运行时一样逐行匹配，跳过重连重试的行
+    const auth = [...failures, ...errors, ...stderr.split(/\r?\n/).filter((line) => !isReconnect(line))].some((message) => CODEX_AUTH_ERROR.test(message));
     const retry = r.status != null && r.status !== 0 && !sawEvent && stderr.includes('--ephemeral');
     return { ok, reply: reply.slice(0, 40), error, auth, retry };
   };
@@ -578,8 +579,9 @@ function checkCodex(name, agent, efforts = [], catalog = () => codexCatalog(agen
     }
   }
   if (out.ok) {
-    const cat = out.model && checked.catalog?.ok !== false ? catalog() : null;
-    const entry = cat?.ok ? cat.models.find((m) => m.id === out.model) : null;
+    // 没写 agent.model 时探测不传 -m，实际用的模型可能来自项目的 Codex 配置，所以推理强度也不指定
+    const cat = agent.model && checked.catalog?.ok !== false ? catalog() : null;
+    const entry = cat?.ok ? cat.models.find((m) => m.id === agent.model) : null;
     const probe = probeCodexModel(agent, agent.model, entry?.efforts.includes('low') ? 'low' : null, cwd || process.cwd());
     out.seconds = Number(((Date.now() - started) / 1000).toFixed(1));
     out.reply = probe.reply;
