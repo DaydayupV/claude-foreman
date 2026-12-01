@@ -35,14 +35,15 @@
 - 结果状态为 `stalled`（卡死：超过 `dispatch.stall_min` 分钟没有任何活动，且没有命令在执行，脚本已自动终止；分钟数以 `config` 输出为准）时，多半是网络或服务的临时问题。用 `resume --reason recover` 让它从断点继续一次；再卡死就由 Claude 接手。可以用 `--stall <分钟>` 调整阈值，`--stall 0` 关闭检测。总超时是 `dispatch.timeout_min`，用 `--timeout` 调整。
 - 怀疑任务卡住时，先运行 `status` 看"last activity X min ago"和当前步骤，不要凭感觉判断。正在执行命令（比如跑大计算）时，长时间没有新事件是正常的。`interrupted` 表示调度进程已经不在了（比如会话或应用被关闭），这时 Claude 收不到完成通知，需要手动查看 `status --run <run_id>`，再决定是续接还是重来。
 - 结果状态为 `quota_exhausted` 时，是额度用完了：Codex 是订阅额度，API 协作方是账户余额不足。不要重试，也不要自动改由 Claude 重做；告诉用户额度用完和预计恢复时间（`quota_resets_at`），由用户决定是等额度恢复后用 `resume --reason recover` 继续，还是改由 Claude 接手。
-- Claude 接手或用户决定放弃的任务，状态是 `interrupted`、`stalled`、`timeout`、`quota_exhausted` 或 `needs_input` 时，运行 `cancel --run <run_id>` 标记为已处理：会话开始时的提醒只列还没处理的执行任务。
+- 结果状态为 `auth_failed` 时，是 Codex 认证失败（401）：登录失效、本地代理没加载对应的账号，或者环境变量里的 `CODEX_API_KEY` 无效。不要重试；运行 `check --agent <代号>` 确认，把结果里的 `fix` 和 `api_key_note` 转告用户，等用户修好后再用 `resume --reason recover` 续接或重新派出。
+- Claude 接手或用户决定放弃的任务，状态是 `interrupted`、`stalled`、`timeout`、`quota_exhausted`、`auth_failed` 或 `needs_input` 时，运行 `cancel --run <run_id>` 标记为已处理：会话开始时的提醒只列还没处理的执行任务。
 - 会话开始时的提醒如果列出了执行没有正常结束的任务，在合适的时候告诉用户一句，按用户的意思处理。
 - 派活或讨论因为环境问题失败（找不到命令、没登录、API 报 401 等）时，先跑 `check` 确认原因，把结果里的 `fix` 转告用户。
 - 排查 agy 时：记录目录里 `agy.log` 开头常有一串 "You are not logged into Antigravity"，运行成功时也有，不代表没登录。登录有没有问题看结果的 `errors` 和 `check`。
 - `check` 报 agy 自己的沙箱起不来（原文类似 `exebox: creating sandbox: …`）：这是 agy 在本机建不起沙箱，不是网络或项目路径的问题，重测也一样。agy 照常参加讨论和审查，只是只读文件、不跑命令；agy 升级后会自动重测，这个结论也会在 24 小时后过期。
 - `check` 在 Windows 上报 agy 的沙箱不拦用户目录以外的读取：这是 agy 的 Windows 沙箱本身的情况，插件在 Windows 上不探测、不给 shell，agy 照常参加讨论和审查，只是只读文件、不跑命令。重测也不会变，不用处理；等 agy 改掉以后，插件会跟着更新。
 - `check` 报 agy 的沙箱"没拦住"某些写入或读取（比如项目外写入、读主目录）：沙箱能起来，但隔离不够，所以按不可用处理，agy 只读文件、不跑命令。这和网络无关，重测结果也一样；要不要深究由用户决定，插件不改 agy 的设置。探针跑完记录目录就删了，要看 agy 当时做了什么，读 `~/.gemini/antigravity-cli/brain/<对话 ID>/.system_generated/logs/transcript_full.jsonl`。
-- CodeBuddy 拒绝启动、报错里写着它的设置文件：CodeBuddy 的用户设置里有放宽权限的规则（`permissions.allow`、`additionalDirectories`，`edit` 档还包括 `deny`、`ask`）、`hooks` 或启用的插件，插件为了守住项目边界拒绝启动。换别的候选，把原因告诉用户；用户想用 CodeBuddy 的话，可以单独准备一份干净的配置目录（用环境变量 `CODEBUDDY_CONFIG_DIR` 指过去，第一次要在里面重新登录）。不要替用户改这个文件。
+- CodeBuddy 拒绝启动、报错里写着它的设置文件：CodeBuddy 的用户设置里有放宽权限的规则（`permissions.allow`、`additionalDirectories`，`edit` 档还包括 `deny`、`ask`）、`hooks` 或启用的插件，插件为了守住项目边界拒绝启动。换别的候选，把原因告诉用户；用户想用 CodeBuddy 的话，可以单独准备一份干净的配置目录（在用户配置的 `agents.<代号>.config_dir` 里写它的绝对路径，或者用环境变量 `CODEBUDDY_CONFIG_DIR` 指过去，第一次要在里面重新登录）。不要替用户改这个文件。
 - CodeBuddy 在 Windows 上报找不到 Git Bash：守卫钩子要在 Git Bash 里跑，没有它守卫不起作用，所以拒绝启动。请用户安装 Git for Windows，或者把 `CODEBUDDY_CODE_GIT_BASH_PATH` 设成 bash.exe 的完整路径。
 - agy 在模型端断流或被限流时会自己重试几次，只写在它自己的日志里：foreman 读到后在状态、实时查看和看板里显示"连接断开，N 秒后重试"这类提示，结果的 `notes` 写明重试了几次、用时和用量包含那几次。这是在等 agy 自己恢复，不是卡死；`stall_min` 也把重试算作有动静。
 

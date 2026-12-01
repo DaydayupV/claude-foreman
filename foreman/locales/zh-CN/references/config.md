@@ -221,6 +221,7 @@ opencode 自己只按字面路径判断写到哪里，所以执行档注入的�
 | `bin` | 可选，codebuddy 可执行文件或 npm 包里 `bin/codebuddy` 的路径。默认自动查找 |
 | `max_parallel` | 可选，默认 `4` |
 | `run_access` | 可选，和 opencode 一样：`"edit"` 或 `"shell"`，只能写在用户配置里。不写就只能参加讨论和审查，不能放进 `run` 和 `draw` 格子，也不能被点名派执行 |
+| `config_dir` | 可选，给这个协作方单独用的 CodeBuddy 配置目录，写绝对路径（可以用 `~` 开头）。默认用环境变量 `CODEBUDDY_CONFIG_DIR`，都没有时用 `~/.codebuddy`。平时用的 CodeBuddy 设置里有钩子、插件这类会被拒绝的配置时，可以给 foreman 另备一份干净的目录，不影响自己平时用；第一次要在里面重新登录 |
 
 登录和可用模型由 codebuddy 自己的账号管（在 codebuddy 里 `/login`），插件不碰。脚本每次调用都：
 - 只开放这次任务需要的工具：讨论和审查只有 `Read`、`Glob`、`Grep`；执行的 `edit` 档再加 `Write`、`Edit`，`shell` 档再加 `Bash`、`PowerShell`；讨论和执行另加上网的 `WebSearch`、`WebFetch`，审查不加；
@@ -231,7 +232,7 @@ opencode 自己只按字面路径判断写到哪里，所以执行档注入的�
   - `WebFetch` 只能读 http、https 网页；
 - 讨论、审查和 `edit` 用 `dontAsk`，`shell` 用 `-y`，守卫照样拦写入；
 - 用 `--strict-mcp-config` 不加载任何 MCP 服务器，用 `--setting-sources user` 不加载项目和本地设置以及其中的 hooks；子进程里关掉"主 agent"切换，去掉 `CODEBUDDY_PLUGIN_DIRS`、`CODEBUDDY_MCP_CONFIG`、`CODEBUDDY_PROJECT_CONFIG_DIR` 这些会换掉配置来源的环境变量；
-- 启动前检查 CodeBuddy 的用户设置（`~/.codebuddy/settings.json`，设置了 `CODEBUDDY_CONFIG_DIR` 时用其中的 `settings.json`）：
+- 启动前检查 CodeBuddy 的用户设置（用的是这个协作方实际用的配置目录里的 `settings.json`：写了 `config_dir` 就是它，否则是 `CODEBUDDY_CONFIG_DIR`，都没有时是 `~/.codebuddy`）：
   - 有 `permissions.allow`、`permissions.additionalDirectories`、`hooks` 或启用的插件，或者文件读不出来，就拒绝启动并写明路径；
   - `edit` 的守卫会批准项目内的写入、盖过用户的规则，所以 `edit` 另外拒绝 `permissions.deny`、`permissions.ask`；
   - 用户设置里的 `trustedDirectories` 不影响边界；

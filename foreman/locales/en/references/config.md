@@ -221,6 +221,7 @@ It takes part in discussions and reviews, and does hands-on work once `run_acces
 | `bin` | Optional path to the codebuddy executable, or to `bin/codebuddy` inside the npm package. Found automatically by default |
 | `max_parallel` | Optional; `4` by default |
 | `run_access` | Optional, same as opencode: `"edit"` or `"shell"`, only in the user config. Without it the agent can only take part in discussions and reviews and can't go in `run` or `draw` cells or be named for hands-on work |
+| `config_dir` | Optional: a CodeBuddy config folder just for this agent, as an absolute path (it may start with `~`). By default the `CODEBUDDY_CONFIG_DIR` environment variable is used, or `~/.codebuddy` without it. When your everyday CodeBuddy settings have hooks, plugins or other settings that get refused, give foreman a separate clean folder without changing your own setup; sign in there once |
 
 Signing in and the model list are up to codebuddy's own account (`/login` inside codebuddy); the plugin doesn't touch them. Every call the script makes:
 - opens only the tools this task needs: `Read`, `Glob` and `Grep` for discussions and reviews; `Write` and `Edit` added for `edit`, plus `Bash` and `PowerShell` for `shell`; discussions and hands-on work also get `WebSearch` and `WebFetch` for the web, reviews don't;
@@ -231,7 +232,7 @@ Signing in and the model list are up to codebuddy's own account (`/login` inside
   - `WebFetch` can only fetch http and https pages;
 - runs discussions, reviews and `edit` with `dontAsk` and `shell` with `-y`; the guard still blocks writes;
 - passes `--strict-mcp-config`, so no MCP servers load, and `--setting-sources user`, so project and local settings and their hooks aren't loaded. The child process also has the "main agent" switch turned off, and drops `CODEBUDDY_PLUGIN_DIRS`, `CODEBUDDY_MCP_CONFIG` and `CODEBUDDY_PROJECT_CONFIG_DIR`, which would point it at other configuration;
-- checks CodeBuddy's user settings before starting (`~/.codebuddy/settings.json`, or `settings.json` under `CODEBUDDY_CONFIG_DIR`):
+- checks CodeBuddy's user settings before starting (`settings.json` in the config folder this agent actually uses: `config_dir` when set, otherwise `CODEBUDDY_CONFIG_DIR`, otherwise `~/.codebuddy`):
   - `permissions.allow`, `permissions.additionalDirectories`, `hooks`, enabled plugins, or an unreadable file refuse the start and name the file;
   - `edit`'s guard approves project writes, which would override the user's rules, so `edit` also refuses `permissions.deny` and `permissions.ask`;
   - `trustedDirectories` in the user settings doesn't affect the boundary;
