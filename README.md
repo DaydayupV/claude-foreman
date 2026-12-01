@@ -202,7 +202,7 @@ See [User guide · How it works](docs/guide.md#how-it-works) for the full schedu
 
 ### 1. Install the plugin
 
-Since 2.0 there is a single plugin, `foreman`, with both English and Simplified Chinese built in (chosen during setup). Coming from `foreman-en`? See [Upgrading to 2.0](docs/guide.md#upgrading-to-20).
+Since 1.4 there is a single plugin, `foreman`, with both English and Simplified Chinese built in (chosen during setup). Coming from `foreman-en`? See [Upgrading to 1.4](docs/guide.md#upgrading-to-14).
 
 - **Claude desktop app (recommended):** download `foreman.plugin` from the [latest release](https://github.com/DaydayupV/claude-foreman/releases/latest) and upload it as a plugin (the live view opens automatically in the terminal panel after each handoff).
 - **Marketplace / Claude Code CLI:**

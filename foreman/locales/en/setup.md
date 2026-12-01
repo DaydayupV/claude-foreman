@@ -180,7 +180,7 @@ Write ④'s "What these items mean" and every option description in the pop-ups 
 - **Web board**: shows every conversation and handoff on this computer in the browser; when it's on, every handoff first gives a web link and the terminal live view no longer opens by itself. The server uses about 100–130 MB of memory and the browser tab about 60–90 MB.
 
 ## New in this version
-Write ④'s "New in this version" one line per entry here (2.0.0 and 1.3.0):
+Write ④'s "New in this version" one line per entry here (1.4.0 and 1.3.0):
 - **One plugin, two languages**: the Chinese and English plugins are now one plugin, `foreman`, and every command is `/foreman:...`; the language is chosen at the start of this setup and can be changed later with `/foreman:setup English` or `/foreman:setup 中文`. If the old `foreman-en` is installed, remove it as the note after ① says.
 - **Pause points**: by default Claude Code now asks you after level-3 discussions and level-2 or level-3 reviews before acting on the results. No action needed; to switch to fully automatic or to ask at every step, change it in ④.
 - **Model notes**: this setup run creates `models.md`; fill in each model's strengths and weaknesses later.

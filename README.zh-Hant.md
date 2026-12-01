@@ -202,7 +202,7 @@ flowchart LR
 
 ### 1. 安裝外掛
 
-從 2.0 起只有一個外掛 `foreman`，內建英文與簡體中文，在設定時選擇即可。以前裝的是 `foreman-en`？請見[升級到 2.0](docs/guide.zh-Hans.md#升级到-20)（簡體中文；[English](docs/guide.md#upgrading-to-20)）。
+從 1.4 起只有一個外掛 `foreman`，內建英文與簡體中文，在設定時選擇即可。以前裝的是 `foreman-en`？請見[升級到 1.4](docs/guide.zh-Hans.md#升级到-14)（簡體中文；[English](docs/guide.md#upgrading-to-14)）。
 
 - **Claude 桌面版（推薦）**：從 [最新 Release](https://github.com/DaydayupV/claude-foreman/releases/latest) 下載 `foreman.plugin`，直接以外掛形式上傳（每次指派後可自動在終端機面板開啟即時畫面）。
 - **外掛市集 / Claude Code CLI**：

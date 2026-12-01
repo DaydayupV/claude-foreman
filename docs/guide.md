@@ -675,9 +675,9 @@ foreman is developed and tested mainly in the Claude desktop app on Windows (inc
 - **Older configs keep working.** foreman rewrites older config layouts into the current one the first time it reads them, keeping every agent, effort and order, and backs up the original as `config.json.bak`. `/foreman:setup` also offers to tidy up what's left over, such as moving per-project settings into each project's own file.
 - **The agy guard** updates itself after an upgrade; there's nothing to reinstall.
 
-### Upgrading to 2.0
+### Upgrading to 1.4
 
-Since 2.0 the English and Chinese plugins are one plugin, `foreman`, and every command is `/foreman:...`. Your config, preference files, model notes and run records stay where they are and keep working.
+Since 1.4 the English and Chinese plugins are one plugin, `foreman`, and every command is `/foreman:...`. Your config, preference files, model notes and run records stay where they are and keep working.
 
 - **You had `foreman` (Chinese)**: upgrade as usual. foreman stays in Chinese if your model notes were created in Chinese; otherwise it follows the system until you choose. Run `/foreman:setup` to confirm.
 - **You had `foreman-en` (English)**: install `foreman` and remove `foreman-en`:
@@ -700,7 +700,7 @@ Your settings move over by themselves the first time the new plugin runs:
 
 | Before | Now |
 |---|---|
-| Plugins `codex-bridge` / `codex-bridge-en`, marketplace `claude-codex-bridge` | `foreman` (one plugin for both languages since 2.0), marketplace `claude-foreman` |
+| Plugins `codex-bridge` / `codex-bridge-en`, marketplace `claude-codex-bridge` | `foreman` (one plugin for both languages since 1.4), marketplace `claude-foreman` |
 | `/codex-bridge-en:rescue` | `/foreman:run`; other commands only change their prefix |
 | Config `~/.claude/codex-bridge.json` | `~/.claude/foreman/config.json` (copied) |
 | Preferences `~/.claude/codex-bridge.md` | `~/.claude/foreman/preferences.md` (copied) |

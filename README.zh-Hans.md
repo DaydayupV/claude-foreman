@@ -202,7 +202,7 @@ flowchart LR
 
 ### 1. 安装插件
 
-从 2.0 起仅有一个插件 `foreman`，内置简体中文与英文，在设置时选择即可。以前装的是 `foreman-en`？参见[升级到 2.0](docs/guide.zh-Hans.md#升级到-20)。
+从 1.4 起仅有一个插件 `foreman`，内置简体中文与英文，在设置时选择即可。以前装的是 `foreman-en`？参见[升级到 1.4](docs/guide.zh-Hans.md#升级到-14)。
 
 - **Claude 桌面版（推荐）**：从 [最新 Release](https://github.com/DaydayupV/claude-foreman/releases/latest) 下载 `foreman.plugin`，直接作为插件上传（每次派活后可自动在终端面板打开实时画面）。
 - **插件市场 / Claude Code CLI**：

@@ -202,7 +202,7 @@ Consultez le [guide de l'utilisateur · How it works](docs/guide.md#how-it-works
 
 ### 1. Installer le plugin
 
-Depuis la version 2.0, un seul plugin `foreman` regroupe l'anglais et le chinois simplifié (la langue se choisit lors de la configuration). Vous utilisiez `foreman-en` ? Voir [Upgrading to 2.0](docs/guide.md#upgrading-to-20).
+Depuis la version 1.4, un seul plugin `foreman` regroupe l'anglais et le chinois simplifié (la langue se choisit lors de la configuration). Vous utilisiez `foreman-en` ? Voir [Upgrading to 1.4](docs/guide.md#upgrading-to-14).
 
 - **Application de bureau Claude (recommandé) :** téléchargez `foreman.plugin` depuis la [dernière version](https://github.com/DaydayupV/claude-foreman/releases/latest) et importez-le comme plugin (la vue en direct s'ouvre automatiquement dans le panneau terminal après chaque délégation).
 - **Marketplace / Claude Code CLI :**

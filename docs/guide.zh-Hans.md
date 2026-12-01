@@ -675,9 +675,9 @@ foreman 主要在 Windows 上的 Claude 桌面版里开发和测试（包括 Mic
 - **旧配置照常能用**：foreman 第一次读到旧的配置写法时，会改写成现在的写法，每个协作方、推理强度和顺序都不变，原文件备份为 `config.json.bak`。`/foreman:setup` 还会提议清理旧版本留下的东西，比如把按项目写的设置挪到各项目自己的文件里。
 - **agy 守卫**升级后会自己换成新版，不用重装。
 
-### 升级到 2.0
+### 升级到 1.4
 
-从 2.0 起，中英两个插件合成了一个 `foreman`，命令都是 `/foreman:...`。配置、偏好文件、模型特长文档和运行记录都留在原处，照常能用。
+从 1.4 起，中英两个插件合成了一个 `foreman`，命令都是 `/foreman:...`。配置、偏好文件、模型特长文档和运行记录都留在原处，照常能用。
 
 - **原来装的是 `foreman`（中文）**：照常升级。模型特长文档当初是中文生成的，就继续用中文；否则在你选之前跟随系统。运行一次 `/foreman:setup` 确认即可。
 - **原来装的是 `foreman-en`（英文）**：装上 `foreman`，删掉 `foreman-en`：
@@ -700,7 +700,7 @@ foreman 主要在 Windows 上的 Claude 桌面版里开发和测试（包括 Mic
 
 | 原来 | 现在 |
 |---|---|
-| 插件 `codex-bridge` / `codex-bridge-en`，marketplace `claude-codex-bridge` | `foreman`（从 2.0 起中英文是同一个插件），marketplace `claude-foreman` |
+| 插件 `codex-bridge` / `codex-bridge-en`，marketplace `claude-codex-bridge` | `foreman`（从 1.4 起中英文是同一个插件），marketplace `claude-foreman` |
 | `/codex-bridge:rescue` | `/foreman:run`；其他命令只换前缀 |
 | 配置 `~/.claude/codex-bridge.json` | `~/.claude/foreman/config.json`（自动复制） |
 | 偏好 `~/.claude/codex-bridge.md` | `~/.claude/foreman/preferences.md`（自动复制） |
