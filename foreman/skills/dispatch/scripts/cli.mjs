@@ -743,11 +743,11 @@ async function cmdCheck(o) {
   process.exitCode = result.ok ? 0 : 1;
 }
 
-// 同一种工具、同一个可执行文件的清单只读一次，用这个可执行文件的协作方共用。
+// 同一种工具、同一个可执行文件和配置目录的清单只读一次。
 function catalogReader() {
   const catalogs = new Map();
   return (agent) => {
-    const key = `${agent.type}\0${agent.bin ?? ''}`;
+    const key = `${agent.type}\0${agent.bin ?? ''}\0${agent.config_dir ?? ''}`;
     if (!catalogs.has(key)) catalogs.set(key, adapters[agent.type].catalog(agent));
     return catalogs.get(key);
   };

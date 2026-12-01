@@ -168,7 +168,17 @@ function conclusion(r, width = Infinity) {
 // 卡片底行：最新的思考或正在写的回答；运行中长耗时思考（如 opencode / 高推理强度）继续显示等待耗时，不因超过 90 秒变空
 function thinkingLine(lane, t) {
   const r = currentRun(lane, t);
-  const running = r && r.started_at <= t && (r.ended_at == null || r.ended_at > t);
+  const running = lane.id !== 'cc' && r && r.started_at <= t && (r.ended_at == null || r.ended_at > t);
+  if (running) {
+    const pending = new Set();
+    for (const ev of lane.events) {
+      if (ev.ts > t) break;
+      if (ev.run !== r.id || ev.aid == null) continue;
+      if (ev.k === 'cmd') pending.add(ev.aid);
+      else if (ev.k === 'cmd_done') pending.delete(ev.aid);
+    }
+    if (pending.size) return '';
+  }
   for (let i = lane.events.length - 1; i >= 0; i--) {
     const ev = lane.events[i];
     if (ev.ts > t) continue;

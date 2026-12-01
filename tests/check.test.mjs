@@ -104,21 +104,54 @@ for (const loggedIn of [true, false]) {
     // 已登录时还会读一次模型清单、探测沙箱并发一次最小真实请求，避免假阳性
     assert.deepEqual(s.calls().map((c) => c.args), loggedIn
       ? [['--version'], ['login', 'status'], ['debug', 'models'], sandboxProbe('read-only'),
-        ['exec', '--json', '--skip-git-repo-check', '--ephemeral', '-m', 'fake-codex', '-c', 'model_reasoning_effort="low"', '-c', 'approval_policy="never"', '-c', 'sandbox_mode="read-only"', '-']]
+        ['exec', '--json', '--skip-git-repo-check', '--ephemeral', '-m', 'fake-codex', '-c', 'approval_policy="never"', '-c', 'sandbox_mode="read-only"', '-']]
       : [['--version'], ['login', 'status']]);
   });
 }
 
 test('check Codex 真实探测发现 401 认证失败并给出修复提示，不再假阳性', async (t) => {
   const h = sandbox(t);
-  const authMsg = 'unexpected status 401 Unauthorized: CC Switch local proxy failed. cause: 认证失败: 当前 Codex 会话未加载所选 ChatGPT 账号';
-  const s = h.scenario({ logged_in: true, exit_code: 1, steps: [{ event: { type: 'turn.failed', error: { message: authMsg } } }] });
+  const steps = ['unexpected status 401', 'request failed'].map((message) => ({ event: { type: 'turn.failed', error: { message } } }));
+  steps.push({ event: { type: 'error', message: 'secondary error' } });
+  const s = h.scenario({ steps });
   const r = output(await h.bridge(['check', '--agent', 'codex'], { env: s.env }), 1);
   assert.equal(r.ok, false);
   assert.equal(r.agents.codex.ok, false);
   assert.equal(r.agents.codex.auth_error, true);
-  assert.equal(r.agents.codex.error, authMsg);
+  assert.equal(r.agents.codex.error, 'request failed');
   assert.ok(r.agents.codex.fix.includes('401'));
+});
+
+test('check Codex 接受已完成的请求，空回复报错，模型和 low 按配置及清单传参', async (t) => {
+  const h = sandbox(t), c = baseConfig();
+  c.agents.codex.model = null; h.config(c);
+  fs.writeFileSync(path.join(h.home, '.codex/config.toml'), 'model = "native-model"\n');
+  const codex_catalog = { models: [{ slug: 'native-model',
+    supported_reasoning_levels: ['low', 'medium', 'high', 'max', 'xhigh'].map((effort) => ({ effort })) }] };
+  const completed = h.scenario({ codex_catalog, last_message: '', usage: {}, steps: [{ event: { type: 'error', message: 'transient error' } }] }, 'completed');
+  const checked = output(await h.bridge(['check', '--agent', 'codex'], { env: completed.env })).agents.codex;
+  assert.equal(checked.ok, true);
+  assert.equal(checked.model, 'native-model');
+  assert.equal(checked.reply, '');
+  const args = completed.calls().find((call) => call.operation === 'exec').args;
+  assert.ok(!args.includes('-m') && args.includes('model_reasoning_effort="low"'));
+  const silent = h.scenario({ last_message: ' ' }, 'silent');
+  assert.equal(output(await h.bridge(['check', '--agent', 'codex'], { env: silent.env }), 1).agents.codex.error, M.codexProbeNoReply);
+});
+
+test('check Codex 只在发出 JSON 事件前拒绝 --ephemeral 时重试', async (t) => {
+  const h = sandbox(t), tail = 'detail one\ndetail two\ndetail three\n';
+  const flags = (s) => s.calls().filter((c) => c.operation === 'exec').map((c) => c.args.includes('--ephemeral'));
+  const legacy = h.scenario({ ephemeral_error: 'flag --ephemeral is unavailable\n' + tail }, 'legacy');
+  output(await h.bridge(['check', '--agent', 'codex'], { env: legacy.env }));
+  assert.deepEqual(flags(legacy), [true, false]);
+  const message = 'unknown --ephemeral server response';
+  const steps = ['first error', message].map((m) => ({ event: { type: 'error', message: m } }));
+  const server = h.scenario({ exit_code: 1, stderr: 'status code 401 for --ephemeral\n' + tail, steps }, 'server');
+  const failed = output(await h.bridge(['check', '--agent', 'codex'], { env: server.env }), 1).agents.codex;
+  assert.deepEqual(flags(server), [true]);
+  assert.equal(failed.error, message);
+  assert.equal(failed.auth_error, true);
 });
 
 test('Codex ChatGPT 登录时保留 CODEX_API_KEY 并按 provider 给提示；401 派发归为 auth_failed', async (t) => {
@@ -136,7 +169,7 @@ test('Codex ChatGPT 登录时保留 CODEX_API_KEY 并按 provider 给提示；40
   assert.equal(execCall.env.CODEX_API_KEY, 'sk-stale-key');
 
   // provider 显式声明 env_key = "CODEX_API_KEY" 时保留 key 且不提示
-  fs.writeFileSync(path.join(codexHome, 'config.toml'), 'model_provider = "custom"\n[model_providers.custom]\nenv_key = "CODEX_API_KEY"\n');
+  fs.writeFileSync(path.join(codexHome, 'config.toml'), 'model_provider = "custom"\n[model_providers.custom] # custom provider\nenv_key = "CODEX_API_KEY"\n');
   const s2 = h.scenario({ last_message: 'OK' });
   const explicit = output(await h.bridge(['check', '--agent', 'codex'], { env: { ...s2.env, CODEX_API_KEY: 'sk-custom-key' } }));
   assert.equal(explicit.agents.codex.api_key_note, undefined);

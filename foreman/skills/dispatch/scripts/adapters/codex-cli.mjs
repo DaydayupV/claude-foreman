@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createInterface } from 'node:readline';
 import { SCHEMA, DISCUSS_SCHEMA, REVIEW_SCHEMA } from '../config.mjs';
 import { newRunDir } from '../records.mjs';
 import { execute, eventWriter, imageScanner, watchCancellation, spawnCli, validateSchema } from '../runner.mjs';
@@ -39,7 +40,7 @@ function codexConfigValue(key, table = null) {
   let text;
   try { text = fs.readFileSync(file, 'utf8'); } catch { return null; }
   const escaped = table == null ? null : table.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const part = escaped == null ? text.split(/^\s*\[/m)[0] : (text.split(new RegExp(`^\\s*\\[${escaped}\\]\\s*$`, 'm'))[1] || '').split(/^\s*\[/m)[0];
+  const part = escaped == null ? text.split(/^\s*\[/m)[0] : (text.split(new RegExp(`^\\s*\\[${escaped}\\]\\s*(?:#.*)?$`, 'm'))[1] || '').split(/^\s*\[/m)[0];
   return new RegExp(`^\\s*${key}\\s*=\\s*["']([^"']+)["']`, 'm').exec(part)?.[1] || null;
 }
 
@@ -62,7 +63,7 @@ function hasEnvCodexApiKey() {
   return Object.keys(process.env).some((k) => k.toUpperCase() === 'CODEX_API_KEY' && process.env[k]);
 }
 
-const CODEX_AUTH_ERROR = /\b401\b(?:\s+Unauthorized)?|invalid_api_key|incorrect api key|authentication_error|auth error:\s*401|认证失败|未加载所选\s*ChatGPT\s*账号|not logged in|token.?expired/i;
+const CODEX_AUTH_ERROR = /\b(?:401\s+Unauthorized|status(?:\s+code)?(?:\s*:\s*|\s+)401|auth error:\s*401)\b|invalid_api_key|incorrect api key|authentication_error|认证失败|未加载所选\s*ChatGPT\s*账号|not logged in|token.?expired/i;
 
 function windowsSsh() {
   return process.platform === 'win32' && (process.env.SSH_CONNECTION || process.env.SSH_CLIENT);
@@ -196,7 +197,8 @@ const images = {
 
 function runCodex({ agent, args, cwd, prompt, runDir, timeoutMin, stallMin, sessionId, onSession }) {
   return new Promise((resolve) => {
-    const enforced = args.includes('sandbox_mode="read-only"');
+    const sandbox = args.find((arg) => arg.startsWith('sandbox_mode="'));
+    const enforced = sandbox ? sandbox === 'sandbox_mode="read-only"' : codexConfigValue('sandbox_mode') === 'read-only';
     const { file, pre } = codexCommand(agent);
     // 追加写：开工前 runner 已经记下了拍快照的事件，不能清掉
     const events = fs.createWriteStream(path.join(runDir, 'events.jsonl'), { flags: 'a' });
@@ -204,7 +206,7 @@ function runCodex({ agent, args, cwd, prompt, runDir, timeoutMin, stallMin, sess
     const event = eventWriter(runDir, events);
     const out = { code: null, sessionId: null, usage: null, errors: [], warnings: [], notes: [], sandboxError: null, fileChanges: new Set(), images: [], imageCalls: [], viewedImages: [], quotaExhausted: false, authFailed: false, timedOut: false, stalled: false, cancelled: false, commands: 0, messages: [], questions: [] };
     const startedAt = Date.now();
-    let initializationFailure = false, successfulCommand = false;
+    let initializationFailures = 0;
     const runningCommands = new Set();
     let lastEventAt = Date.now();
     const scanner = imageScanner({ images, previousSessionId: sessionId, emit: (ev) => { lastEventAt = Date.now(); event(ev); } });
@@ -257,9 +259,8 @@ function runCodex({ agent, args, cwd, prompt, runDir, timeoutMin, stallMin, sess
       else if (ev.type === 'item.completed' && ev.item?.type === 'error') out.warnings.push(ev.item.message);
       else if (ev.type === 'item.completed' && ev.item?.type === 'command_execution') {
         out.commands++;
-        successfulCommand ||= ev.item.exit_code === 0;
         if (process.platform === 'win32' && enforced && (ev.item.exit_code >>> 0) === 0xC0000142) {
-          initializationFailure = true;
+          initializationFailures++;
           out.sandboxError ||= '0xC0000142 (STATUS_DLL_INIT_FAILED)';
         }
         const first = String(ev.item.aggregated_output || '').trim().split(/\r?\n/, 1)[0];
@@ -289,8 +290,10 @@ function runCodex({ agent, args, cwd, prompt, runDir, timeoutMin, stallMin, sess
     child.stderr.on('data', (c) => {
       const text = (out.stderrTail || '') + c;
       if (/usage limit|quota/i.test(text)) out.quotaExhausted = true;
-      if (CODEX_AUTH_ERROR.test(text)) out.authFailed = true;
       out.stderrTail = text.slice(-4000);
+    });
+    createInterface({ input: child.stderr }).on('line', (line) => {
+      if (!isReconnect(line) && CODEX_AUTH_ERROR.test(line)) out.authFailed = true;
     });
 
     const timer = setTimeout(() => { out.timedOut = true; killTree(child.pid); }, timeoutMin * 60000);
@@ -348,7 +351,7 @@ function runCodex({ agent, args, cwd, prompt, runDir, timeoutMin, stallMin, sess
       if (out.sandboxError) out.notes.push(M.codexSandboxFailed(out.sandboxError));
       events.end();
       errLog.end();
-      if (initializationFailure && !successfulCommand && code === 0 && !out.cancelled && !out.timedOut) {
+      if (initializationFailures > 0 && initializationFailures === out.commands && code === 0 && !out.cancelled && !out.timedOut) {
         out.errors.push(M.codexSandboxFailed(out.sandboxError));
         code = 1;
       }
@@ -518,26 +521,29 @@ function probeCodexModel(agent, model, effort, cwd) {
     const r = spawnSync(file, [...pre, ...args], {
       encoding: 'utf8', cwd, windowsHide: true, timeout: 60000, input: 'Reply with the single word OK.',
     });
-    let reply = '';
-    const errors = [];
+    let reply = '', completed = false, sawEvent = false;
+    const failures = [], errors = [];
     for (const line of String(r.stdout || '').split(/\r?\n/)) {
       if (!line.trim()) continue;
       let ev;
       try { ev = JSON.parse(line); } catch { continue; }
-      if (ev.type === 'item.completed' && ev.item?.type === 'agent_message' && ev.item.text) reply = ev.item.text;
-      else if (ev.type === 'turn.failed') errors.push(ev.error?.message || JSON.stringify(ev));
+      sawEvent = true;
+      if (ev.type === 'item.completed' && ev.item?.type === 'agent_message') reply = (ev.item.text || '').trim();
+      else if (ev.type === 'turn.completed') completed = true;
+      else if (ev.type === 'turn.failed') failures.push(ev.error?.message || JSON.stringify(ev));
       else if (ev.type === 'error' && !isReconnect(ev.message)) errors.push(ev.message || JSON.stringify(ev));
     }
-    const stderrTail = String(r.stderr || '').trim().split(/\r?\n/).filter(Boolean).slice(-3).join('\n');
-    const error = r.error?.message || errors[0] || (r.status !== 0 ? (stderrTail || `exit ${r.status}`) : null);
-    const ok = !r.error && r.status === 0 && !errors.length;
-    return { ok, reply: reply.trim().slice(0, 40), error, stderrTail };
+    const stderr = r.stderr || '';
+    const stderrTail = stderr.trim().split(/\r?\n/).filter(Boolean).slice(-3).join('\n');
+    const ok = !r.error && r.status === 0 && !failures.length && (completed || !!reply);
+    const error = ok ? null : r.error?.message || failures.at(-1) || errors.at(-1)
+      || (r.status === 0 ? M.codexProbeNoReply : stderrTail || `exit ${r.status}`);
+    const auth = [...failures, ...errors, stderr].some((message) => CODEX_AUTH_ERROR.test(message));
+    const retry = r.status != null && r.status !== 0 && !sawEvent && stderr.includes('--ephemeral');
+    return { ok, reply: reply.slice(0, 40), error, auth, retry };
   };
-  let result = attempt(true);
-  if (!result.ok && result.error && /(?:unexpected|unrecognized|unknown).*(?:--ephemeral|ephemeral)/i.test(`${result.error}\n${result.stderrTail}`)) {
-    result = attempt(false);
-  }
-  return result;
+  const result = attempt(true);
+  return result.retry ? attempt(false) : result;
 }
 
 function checkCodex(name, agent, efforts = [], catalog = () => codexCatalog(agent), modes = [], cwd = process.cwd()) {
@@ -572,18 +578,16 @@ function checkCodex(name, agent, efforts = [], catalog = () => codexCatalog(agen
     }
   }
   if (out.ok) {
-    const cat = checked.catalog?.ok ? catalog() : null;
-    const entry = cat?.ok && out.model ? cat.models.find((m) => m.id === out.model) : null;
-    const probeEffort = entry ? (entry.efforts.includes('low') ? 'low' : entry.efforts[0] || null) : 'low';
-    const probe = probeCodexModel(agent, out.model, probeEffort, cwd || process.cwd());
+    const cat = out.model && checked.catalog?.ok !== false ? catalog() : null;
+    const entry = cat?.ok ? cat.models.find((m) => m.id === out.model) : null;
+    const probe = probeCodexModel(agent, agent.model, entry?.efforts.includes('low') ? 'low' : null, cwd || process.cwd());
     out.seconds = Number(((Date.now() - started) / 1000).toFixed(1));
     out.reply = probe.reply;
     if (!probe.ok) {
       out.ok = false;
       out.error = probe.error;
-      const isAuth = CODEX_AUTH_ERROR.test(`${probe.error || ''}\n${probe.stderrTail || ''}`);
-      if (isAuth) out.auth_error = true;
-      out.fix = isAuth ? M.fixCodexAuth(name, probe.error, hasEnvCodexApiKey()) : M.fixCodexRun(name, probe.error);
+      if (probe.auth) out.auth_error = true;
+      out.fix = probe.auth ? M.fixCodexAuth(name, probe.error, hasEnvCodexApiKey()) : M.fixCodexRun(name, probe.error);
     }
   }
   return out;

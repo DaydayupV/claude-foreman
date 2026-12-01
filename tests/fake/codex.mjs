@@ -20,6 +20,9 @@ if (operation === 'version') {
 } else if (operation === 'login') {
   process.stderr.write(s.logged_in === false ? 'Not logged in\n' : 'Logged in using synthetic credentials\n');
   process.exitCode = s.logged_in === false ? 1 : 0;
+} else if (s.ephemeral_error && args.includes('--ephemeral')) {
+  process.stderr.write(s.ephemeral_error);
+  process.exitCode = 2;
 } else {
   if (args[0] !== 'exec') throw new Error(`假 codex 不支持 ${args[0]}`);
   const cwd = args.includes('-C') ? args[args.indexOf('-C') + 1] : process.cwd();

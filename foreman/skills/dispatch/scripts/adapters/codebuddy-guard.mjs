@@ -21,10 +21,9 @@ const segments = value => value.split(/[\\/]+/);
 const hasProtectedName = value => protectedSegment(value.split(path.sep), PROTECTED_DIRS) !== null;
 
 export function codebuddyConfigDir(configured = process.env.CODEBUDDY_CONFIG_DIR) {
-  const raw = configured?.trim();
-  if (!raw) return path.resolve(path.join(os.homedir(), '.codebuddy'));
-  if (raw === '~' || /^~[\\/]/.test(raw)) return path.resolve(os.homedir(), raw.slice(2));
-  return path.resolve(raw);
+  if (!configured?.trim()) return path.resolve(path.join(os.homedir(), '.codebuddy'));
+  if (/^~(?:[\\/]|$)/.test(configured)) return path.resolve(os.homedir(), configured.replace(/^~[\\/]*/, ''));
+  return path.resolve(configured);
 }
 
 // Whether the user's CodeBuddy settings deny or ask for WebFetch (any rule naming it). An unreadable

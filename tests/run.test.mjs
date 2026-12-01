@@ -59,12 +59,13 @@ test('没有事件或报告证据的文件变化归属未知', async (t) => {
 });
 
 test('非零退出把 stderr 最后五行带入 errors', async (t) => {
-  const h = sandbox(t), s = h.scenario({ exit_code: 7, stderr: 'line0\nline1\nline2\nline3\nline4\nline5\n' });
+  const h = sandbox(t), stderr = 'Reconnecting... 1/5: status 401\nitem 401\nline0\nline1\nline2\nline3\nline4\nline5\n';
+  const s = h.scenario({ exit_code: 7, stderr });
   const r = output(await h.bridge(taskArgs(h, 'run', ['--no-snapshot']), { env: s.env }), 1);
   assert.equal(r.status, 'failed');
   assert.equal(r.exit_code, 7);
   assert.deepEqual(r.errors, [M.exitCode(7, 'line1\nline2\nline3\nline4\nline5')]);
-  assert.equal(read(path.join(r.run_dir, 'stderr.log')), 'line0\nline1\nline2\nline3\nline4\nline5\n');
+  assert.equal(read(path.join(r.run_dir, 'stderr.log')), stderr);
 });
 
 test('小数分钟超时终止未结束的执行', async (t) => {
@@ -85,11 +86,12 @@ test('卡死检测终止无活动任务，执行中的命令不判卡死', { tim
   const running = busy.startBridge(taskArgs(busy, 'run', ['--no-snapshot', '--stall', '0.001']), { env: bs.env, timeout: 55000 });
   const meta = await busy.running();
   await poll(() => busy.events(meta.id).some((e) => e.type === 'item.started'), '命令已开始');
-  const ss = stalled.scenario({ hold: true });
+  const ss = stalled.scenario({ hold: true, stderr: 'status: 401\n' });
   // 检测周期写死为 30 秒；等另一任务实际被判卡死后再放行长命令。
   const r = output(await stalled.bridge(taskArgs(stalled, 'run', ['--no-snapshot', '--stall', '0.001']), { env: ss.env, timeout: 50000 }), 1);
   assert.equal(r.status, 'stalled');
   assert.ok(r.errors.includes(M.stalled(0.001)));
+  assert.ok(!r.errors.includes(M.codexAuthFailed(r.model_shown, false)));
   assert.equal(output(await busy.bridge(['status', '--run', meta.id])).status, 'running');
   write(gate, 'release');
   const result = output(await running.done);

@@ -10,6 +10,8 @@ import { apiServer } from './fake/api-server.mjs';
 import { MAX_REVIEW_CHARS, reviewPatchText } from '../foreman/skills/dispatch/scripts/review-scope.mjs';
 import { MAX_MATERIAL_CHARS } from '../foreman/skills/dispatch/scripts/util.mjs';
 import { API_BRIEF_RESERVE } from '../foreman/skills/dispatch/scripts/adapters/api.mjs';
+import { createFeed } from '../foreman/skills/dispatch/scripts/board/feed.mjs';
+import { displayRun, planNotes, resultOutcome } from '../foreman/skills/dispatch/scripts/display.mjs';
 const M = MESSAGES.zh;
 const planArgs = (h, module = 'discuss', seats = ['codex']) => ['plan', '--cwd', h.cwd, '--module', module, '--cell', 'complex', '--group', 'plan-group', ...seats.flatMap((seat) => ['--seat', seat])];
 const launch = (plan, module = plan.module, seat = 1) => [module, '--plan', plan.plan_id, '--seat', seat, '--brief', '-'];
@@ -328,7 +330,13 @@ test('无必选讨论的席位都结束且有有效结果时，已完成的计�
   ]);
   const groupOut = await h.bridge(['status', '--group', p.group]);
   assert.equal(groupOut.code, 0, groupOut.stderr);
-  assert.ok(groupOut.stdout.includes(`Plan ${p.plan_id}: complete; 1/4 seats valid; failed: codex (seat 1, auth failed), second (seat 2, failed)`), groupOut.stdout);
+  const detail = '1/4 seats valid; failed: codex (seat 1, auth failed), second (seat 2, failed)';
+  assert.ok(groupOut.stdout.includes(`Plan ${p.plan_id}: complete; ${detail}`), groupOut.stdout);
+  const board = createFeed(h.runs).read({ group: p.group });
+  const fplan = board.events.find((ev) => ev.k === 'fplan' && ev.plan === p.plan_id);
+  assert.equal(fplan.seat_target, 4);
+  const runs = board.runs.map(displayRun).map((r) => ({ ...r, outcome: resultOutcome(r.result, r.meta) }));
+  assert.equal(planNotes([fplan], runs)[0].details, detail);
 });
 
 test('旧计划 status --plan 列出未启动的补漏和 gap 席，跑完后清空且不改变 state 算法', async (t) => {

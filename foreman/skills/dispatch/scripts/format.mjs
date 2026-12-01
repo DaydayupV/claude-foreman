@@ -54,7 +54,7 @@ function identityLine(m, style, right, width, no = null) {
 // 定价依赖本地价格表；纯显示函数只接收算好的费用。
 const usageLine = (result, meta) => displayUsageLine({ ...result, ...costOf({ ...meta, ...result }, loadPrices()) }, meta);
 
-// 计划那一行只给状态词上色："计划 <id>："用默认色，完整绿、降级黄、不完整红、进行中青
+// 计划那一行只给状态词上色："计划 <id>："用默认色，完整绿、不完整红、进行中青
 const PLAN_COLOR = { complete: C.green, incomplete: C.red, pending: C.cyan };
 const paintPlanWord = (line, state) => line.replace(D.planStates[state], (word) => (PLAN_COLOR[state] || plain)(word));
 

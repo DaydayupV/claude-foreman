@@ -7,7 +7,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { boundedList, gitBashPath } from '../foreman/skills/dispatch/scripts/adapters/codebuddy-cli.mjs';
 import { outsideLinks } from '../foreman/skills/dispatch/scripts/util.mjs';
-import { toolDecision } from '../foreman/skills/dispatch/scripts/adapters/codebuddy-guard.mjs';
+import { codebuddyConfigDir, toolDecision } from '../foreman/skills/dispatch/scripts/adapters/codebuddy-guard.mjs';
 import { plannedSandbox as sandbox, seedRun, baseConfig, codebuddyAgent, taskArgs, output, failed, ROOT, MESSAGES } from './helpers.mjs';
 import { agentConfigLinks, agentPathCases, agentShortName, fillAgentConfig } from './fixtures/protected-paths.mjs';
 import { report, discussion } from './fixtures/reports.mjs';
@@ -493,6 +493,12 @@ test('相对配置目录以 foreman 的 cwd 解析，预检和子进程使用同
   assert.equal(fs.readFileSync(capture, 'utf8'), custom);
 });
 
+test('CodeBuddy 配置目录保留原有空格，波浪号展开到主目录', () => {
+  assert.equal(codebuddyConfigDir(' path with spaces '), path.resolve(' path with spaces '));
+  assert.equal(codebuddyConfigDir('~//example'), path.resolve(os.homedir(), 'example'));
+  assert.equal(codebuddyConfigDir('~'), path.resolve(os.homedir()));
+});
+
 test('agent.config_dir 隔离干净的 CodeBuddy 配置目录，不受默认 ~/.codebuddy 的 hooks/enabledPlugins 阻塞', async (t) => {
   const h = sandbox(t);
   const unsafeFile = path.join(h.home, '.codebuddy/settings.json');
@@ -509,8 +515,10 @@ test('agent.config_dir 隔离干净的 CodeBuddy 配置目录，不受默认 ~/.
   const r = output(await h.bridge(taskArgs(h, 'discuss', ['--agent', 'cb']), { env: s.env, input: '议题' }));
   assert.equal(r.status, 'done');
   assert.equal(fs.readFileSync(capture, 'utf8'), cleanDir);
-  configure(h, { config_dir: path.basename(cleanDir) });
-  failed(await h.bridge(['config']), M.configInvalid('agents.cb.config_dir', M.invalid.absolutePathOrNull));
+  for (const config_dir of [path.basename(cleanDir), ...(process.platform === 'win32' ? ['/drive-rooted'] : [])]) {
+    configure(h, { config_dir });
+    failed(await h.bridge(['config']), M.configInvalid('agents.cb.config_dir', M.invalid.absolutePathOrNull));
+  }
 });
 
 test('显式 bin：npm 无扩展入口和 node shebang 用 node，原生文件直接启动', async (t) => {
@@ -753,13 +761,18 @@ test('check：版本、清单、最小请求，推理强度按清单核对', asy
 
 test('models 列出 codebuddy 的清单并核对配置', async (t) => {
   const h = sandbox(t);
-  configure(h, {}, (c) => { c.modules.default.run.complex = 'claude code'; });
-  const s = h.scenario({ models: ['fake-1', 'fake-2'] });
+  configure(h, { config_dir: path.join(h.home, 'first') }, (c) => {
+    c.modules.default.run.complex = 'claude code';
+    c.agents.other = { ...c.agents.cb, config_dir: path.join(h.home, 'second'), model: 'fake-other' };
+  });
+  const other = { models: ['fake-other'] };
+  const s = h.scenario({ models: ['fake-1', 'fake-2'], calls: [{}, other, {}, other] });
   const r = await h.bridge(['models'], { env: s.env });
   const out = output(r, r.code);
   assert.equal(out.tools['codebuddy cli'].ok, true);
   assert.deepEqual(out.tools['codebuddy cli'].models.map((m) => m.id), ['fake-1', 'fake-2']);
   assert.equal(out.agents.cb.listed, true);
+  assert.equal(out.agents.other.listed, true);
   const md = await h.bridge(['models', '--format', 'md'], { env: s.env });
   assert.equal(md.code, 0, md.stderr);
   assert.ok(md.stdout.includes(M.reportCodebuddyTitle), md.stdout);

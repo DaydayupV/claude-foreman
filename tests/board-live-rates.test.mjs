@@ -40,10 +40,10 @@ function board(lang = 'zh', clock = () => 0) {
     document: { createElement: () => new Element(), documentElement: {}, querySelector: () => null },
     latest: (l) => l.runs.at(-1), avatarFor: () => 'model', rgba: () => '', avatarSrc: () => '', look: () => ({ name: 'model' }),
     laneStatus: () => ({ running: false, word: 'done' }), shortModel: (m) => m, verdictCounts: () => null,
-    setText: (e, text) => { e.textContent = text; }, thinkingLine: () => '', decorateCard() {},
+    setText: (e, text) => { e.textContent = text; }, decorateCard() {},
     $: () => table, UI: { tableRows: new Map() }, seatLanes: () => api.B.lanes.filter((l) => l.id !== 'cc'),
     termUnits: () => api.B.lanes.filter((l) => l.id !== 'cc').map((lane) => ({ id: lane.id, lane })), unitLanes: (u) => [u.lane], unitEnd: () => 0, dispatchQueue: () => [] });
-  vm.runInContext(`${source}\nglobalThis.api = { B, TEXT, onRun, onEv, onHello, onBacklog, loadSnapshot, segments, laneStats, fillCard, renderTable };`, context);
+  vm.runInContext(`${source}\nglobalThis.api = { B, TEXT, onRun, onEv, onHello, onBacklog, loadSnapshot, segments, laneStats, thinkingLine, fillCard, renderTable };`, context);
   api = context.api;
   return Object.assign(api, { table, card });
 }
@@ -51,6 +51,18 @@ const run = (fields = {}) => ({ id: 'seat', model: 'model', kind: 'exec', status
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, `${a} != ${b}`);
 // 用量表里第一条车道的行（没有组的任务前面也有一行组头）
 const laneRow = (b) => b.table.children[1].children.find((tr) => tr.dataset.lane);
+
+test('thinking waits for both commands and still expires on the Claude Code lane', () => {
+  const b = board(); b.onRun(run()); b.onRun(run({ id: 'cc', kind: 'host' }));
+  for (const [ts, k, aid] of [[10, 'cmd', 'a'], [20, 'cmd', 'b'], [30, 'cmd_done', 'a'], [40, 'cmd_done', 'b'], [100100, 'cmd']])
+    b.onEv({ run: 'seat', ts, k, aid });
+  b.onEv({ run: 'cc', ts: 1, k: 'think', t: 'host thought' });
+  const seat = b.B.laneById.get('seat'), host = b.B.laneById.get('cc');
+  assert.equal(b.thinkingLine(seat, 30), '');
+  assert.match(b.thinkingLine(seat, 100000), /thinking… \(/);
+  assert.equal(b.thinkingLine(seat, 100100), '');
+  assert.equal(b.thinkingLine(host, 100000), '');
+});
 
 test('Claude Code average speed divides the output of the messages that have speed segments, not the usage merged in from earlier transcripts', () => {
   const b = board();

@@ -47,7 +47,8 @@ test('live fixture output matches the original parser including versions and rev
   }
   // 在修改生产实现之前取值；哈希覆盖完整的 cc 消息和全部事件，文件签名单独逐项检查。
   // 命令事件加了 aid、协作方的多行消息连成一行以后更新；去掉 aid 和费用字段后，剩下的差别只来自多行消息
-  assert.deepEqual(hashes, ['52ad0eb6d048a7295b85a7a586f9e8f1829bd67610327c94f986ed638efb680a', '3a6a6d0f52d32e6816b64c2c031844e5ef35807fb44150ea8065a88591a0fe5c', '52ad0eb6d048a7295b85a7a586f9e8f1829bd67610327c94f986ed638efb680a']);
+  // fplan 加上 seat_target 后更新按组读取的那一项，去掉该字段后原哈希一致。
+  assert.deepEqual(hashes, ['52ad0eb6d048a7295b85a7a586f9e8f1829bd67610327c94f986ed638efb680a', 'c1f3bfb5db69ca3a4332cf875a714948a59e76eea67357c23da24f228360b28f', '52ad0eb6d048a7295b85a7a586f9e8f1829bd67610327c94f986ed638efb680a']);
 });
 
 test('appending message chunks preserves original last-row usage, event order and final cwd', (t) => {
