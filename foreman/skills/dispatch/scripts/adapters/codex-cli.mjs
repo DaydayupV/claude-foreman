@@ -1,7 +1,6 @@
 // Codex CLI：参数、进程事件、会话用量、生成图片和环境检查。
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import path from 'node:path';
 import { SCHEMA, DISCUSS_SCHEMA, REVIEW_SCHEMA } from '../config.mjs';
@@ -17,8 +16,7 @@ function codexOptions(agent, { model, effort, mode, webSearch }) {
   const args = [];
   if (model) args.push('-m', model);
   if (effort != null) args.push('-c', `model_reasoning_effort="${effort}"`);
-  const policy = agent.sandbox?.[mode] || (windowsSsh() && codexConfigValue('sandbox_mode') === 'read-only' ? 'read-only' : null);
-  if (policy) args.push('-c', `sandbox_mode="${policy}"`);
+  if (agent.sandbox?.[mode]) args.push('-c', `sandbox_mode="${agent.sandbox[mode]}"`);
   args.push('-c', `approval_policy="${agent.approval ?? 'never'}"`);
   if ((mode === 'discuss' || mode === 'run') && webSearch === null) args.push('-c', 'web_search="live"');
   return args;
@@ -45,8 +43,7 @@ function codexConfigValue(key, table = null) {
   return new RegExp(`^\\s*${key}\\s*=\\s*["']([^"']+)["']`, 'm').exec(part)?.[1] || null;
 }
 
-// 当本机 Codex 使用 ChatGPT 账号登录（auth.json 含 chatgpt / OAuth tokens 且当前 provider 未显式指定 env_key = "CODEX_API_KEY"）时，
-// 环境变量里残留的 CODEX_API_KEY 会覆盖 ChatGPT 登录态并导致 401（走本地代理/CC Switch 或直连都会失败）。
+// 用于 check 提示：识别 ChatGPT 登录且 provider 未显式指定 CODEX_API_KEY 的情况，不修改环境变量。
 function codexUsesChatgptAuth() {
   const provider = codexConfigValue('model_provider');
   if (provider) {
@@ -57,7 +54,7 @@ function codexUsesChatgptAuth() {
     const auth = JSON.parse(fs.readFileSync(path.join(codexHome(), 'auth.json'), 'utf8'));
     if (auth?.auth_mode === 'chatgpt') return true;
     if (auth?.tokens?.access_token && !auth?.OPENAI_API_KEY) return true;
-  } catch { /* 没有 auth.json 或读不到，保持原有环境变量 */ }
+  } catch { /* 没有 auth.json 或读不到，不给提示 */ }
   return false;
 }
 
@@ -65,27 +62,10 @@ function hasEnvCodexApiKey() {
   return Object.keys(process.env).some((k) => k.toUpperCase() === 'CODEX_API_KEY' && process.env[k]);
 }
 
-function codexEnv() {
-  const env = { ...process.env };
-  if (codexUsesChatgptAuth()) {
-    for (const key of Object.keys(env)) {
-      if (key.toUpperCase() === 'CODEX_API_KEY') delete env[key];
-    }
-  }
-  return env;
-}
-
 const CODEX_AUTH_ERROR = /\b401\b(?:\s+Unauthorized)?|invalid_api_key|incorrect api key|authentication_error|auth error:\s*401|认证失败|未加载所选\s*ChatGPT\s*账号|not logged in|token.?expired/i;
 
 function windowsSsh() {
   return process.platform === 'win32' && (process.env.SSH_CONNECTION || process.env.SSH_CLIENT);
-}
-
-function commandForSandbox(agent, mode) {
-  const command = codexCommand(agent);
-  if (mode !== 'read-only' || !windowsSsh()) return command;
-  const script = fileURLToPath(new URL('./codex-ssh-readonly.mjs', import.meta.url));
-  return { file: process.execPath, pre: [script, JSON.stringify(command)] };
 }
 
 const codexConfigFile = () => path.join(codexHome(), 'config.toml');
@@ -159,14 +139,15 @@ function readonlyLevel(agent, kind) {
 const SANDBOX_ERROR = /^(?:error:\s*)?(?:windows sandbox failed|helper_unknown_error|setup refresh had errors|sandbox (?:setup )?(?:failed|error)|failed to create unified exec process:.*(?:sandbox|helper_unknown_error|setup refresh))/i;
 const SANDBOX_MARK = 'foreman-sandbox-ok';
 
-// 用 codex sandbox 在沙箱里跑一条 echo，不调用模型。ok 为 null 表示这个版本的 Codex 没法这样探测。
+// 用 codex sandbox 跑一条输出标记的命令，不调用模型。ok 为 null 表示这个版本的 Codex 没法这样探测。
 function probeSandbox(agent, mode, cwd, extra = []) {
-  const { file, pre } = commandForSandbox(agent, mode);
-  const command = process.platform === 'win32'
+  const { file, pre } = codexCommand(agent);
+  const ssh = windowsSsh();
+  const command = ssh
     ? ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', 'Get-Location -ErrorAction Stop | Out-Null; Write-Output ' + SANDBOX_MARK]
-    : ['echo', SANDBOX_MARK];
+    : process.platform === 'win32' ? ['cmd', '/c', 'echo', SANDBOX_MARK] : ['echo', SANDBOX_MARK];
   const r = spawnSync(file, [...pre, 'sandbox', ...extra, '-c', `sandbox_mode="${mode}"`, '--', ...command],
-    { encoding: 'utf8', env: codexEnv(), windowsHide: true, timeout: 60000, cwd });
+    { encoding: 'utf8', windowsHide: true, timeout: 60000, cwd: ssh ? cwd : os.tmpdir() });
   if (r.status === 0 && (r.stdout || '').includes(SANDBOX_MARK)) return { ok: true, error: null };
   const error = r.error?.message || (r.stderr || '').trim().split(/\r?\n/).pop() || `exit ${r.status}`;
   return { ok: /unrecognized subcommand|unexpected argument|invalid value/i.test(error) ? null : false, error };
@@ -216,7 +197,7 @@ const images = {
 function runCodex({ agent, args, cwd, prompt, runDir, timeoutMin, stallMin, sessionId, onSession }) {
   return new Promise((resolve) => {
     const enforced = args.includes('sandbox_mode="read-only"');
-    const { file, pre } = commandForSandbox(agent, enforced ? 'read-only' : null);
+    const { file, pre } = codexCommand(agent);
     // 追加写：开工前 runner 已经记下了拍快照的事件，不能清掉
     const events = fs.createWriteStream(path.join(runDir, 'events.jsonl'), { flags: 'a' });
     const errLog = fs.createWriteStream(path.join(runDir, 'stderr.log'));
@@ -233,9 +214,8 @@ function runCodex({ agent, args, cwd, prompt, runDir, timeoutMin, stallMin, sess
     if (viewedFile) {
       try { usageState.offset = viewedState.offset = fs.statSync(viewedFile).size; } catch { /* 会话文件暂时读不到，稍后再扫 */ }
     }
-    const env = codexEnv();
     const child = spawnCli(file, [...pre, ...args], {
-      cwd, env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32',
+      cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32',
     }, {
       busy: () => runningCommands.size > 0,
       onInput: (line, min) => {
@@ -496,7 +476,7 @@ function validate(agent, key, check, text) {
 // 本机 Codex 的模型清单：每个模型支持的推理强度、默认档位、上下文窗口。读不到时返回 ok: false，不影响其他检查。
 function codexCatalog(agent = {}) {
   const { file, pre } = codexCommand(agent);
-  const r = spawnSync(file, [...pre, 'debug', 'models'], { encoding: 'utf8', env: codexEnv(), windowsHide: true, timeout: 60000, maxBuffer: 64 * 1024 * 1024 });
+  const r = spawnSync(file, [...pre, 'debug', 'models'], { encoding: 'utf8', windowsHide: true, timeout: 60000, maxBuffer: 64 * 1024 * 1024 });
   try {
     if (r.error || r.status !== 0) throw new Error(r.error?.message || (r.stderr || '').trim().split('\n').pop() || `exit ${r.status}`);
     const models = JSON.parse(r.stdout).models.map((m) => ({
@@ -530,14 +510,13 @@ function codexEfforts(name, agent, efforts, catalog) {
 // 发一次最小的真实请求，避免只查 login status 和本地清单产生假阳性（比如代理未加载账号或 key 无效）。
 function probeCodexModel(agent, model, effort, cwd) {
   const { file, pre } = codexCommand(agent);
-  const env = codexEnv();
   const attempt = (ephemeral) => {
     const args = ['exec', '--json', '--skip-git-repo-check', ...(ephemeral ? ['--ephemeral'] : []),
       ...(model ? ['-m', model] : []),
       ...(effort ? ['-c', `model_reasoning_effort="${effort}"`] : []),
-      '-c', 'approval_policy="never"', '-'];
+      '-c', 'approval_policy="never"', '-c', 'sandbox_mode="read-only"', '-'];
     const r = spawnSync(file, [...pre, ...args], {
-      encoding: 'utf8', env, cwd, windowsHide: true, timeout: 60000, input: 'Reply with the single word OK.',
+      encoding: 'utf8', cwd, windowsHide: true, timeout: 60000, input: 'Reply with the single word OK.',
     });
     let reply = '';
     const errors = [];
@@ -564,8 +543,7 @@ function probeCodexModel(agent, model, effort, cwd) {
 function checkCodex(name, agent, efforts = [], catalog = () => codexCatalog(agent), modes = [], cwd = process.cwd()) {
   const started = Date.now();
   const { file, pre } = codexCommand(agent);
-  const env = codexEnv();
-  const codex = (args) => spawnSync(file, [...pre, ...args], { encoding: 'utf8', env, windowsHide: true, timeout: 60000 });
+  const codex = (args) => spawnSync(file, [...pre, ...args], { encoding: 'utf8', windowsHide: true, timeout: 60000 });
   const version = codex(['--version']);
   const installed = !version.error && version.status === 0;
   const login = installed ? codex(['login', 'status']) : null;
@@ -576,6 +554,7 @@ function checkCodex(name, agent, efforts = [], catalog = () => codexCatalog(agen
     model: agent.model || codexConfigModel(),
     fix: !installed ? M.fixCodexMissing : loggedIn ? null : M.fixCodexLogin,
   };
+  if (hasEnvCodexApiKey() && codexUsesChatgptAuth()) out.api_key_note = M.codexApiKeyNote;
   if (!out.ok) return out;
   const { unsupported, ...checked } = codexEfforts(name, agent, efforts.map((e) => ({ ...e, model: e.model || out.model })), catalog);
   Object.assign(out, checked);

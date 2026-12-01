@@ -324,6 +324,15 @@ test('Codex 沙箱探测不了（ok 为 null）时，环境一节不说沙箱正
   assert.ok(!md.includes(MESSAGES.zh.reportEnvironmentOk) && md.includes(MESSAGES.zh.reportEnvironmentOkNoSandbox), md);
 });
 
+test('Codex 有 api_key_note 时，环境一节列出这条提示', async () => {
+  const { environmentReport } = await import(pathToFileURL(path.join(ROOT, 'foreman/skills/dispatch/scripts/report.mjs')).href);
+  const ok = { ok: true }, checks = { node: ok, git: ok, watch: ok, memory: { total_gb: 16, available_gb: 4, enough: true, web: false },
+    agents: { codex: { type: 'codex cli', api_key_note: MESSAGES.zh.codexApiKeyNote, sandbox: { checked: [{ ok: true }] } } }, summary: { agents: { codex: { used_at: ['modules.run.complex[0]'] } } } };
+  const env = { codex: { found: true, logged_in: true }, opencode: { found: false }, pi: { found: false }, api_keys: [] };
+  const md = environmentReport(checks, env, {});
+  assert.ok(md.includes(`⚠ ${MESSAGES.zh.reportIssue(MESSAGES.zh.reportCodexApiKey('codex'), MESSAGES.zh.codexApiKeyNote)}`), md);
+});
+
 test('没有在用的 Codex 协作方时，环境一节不说沙箱正常', async (t) => {
   const h = sandbox(t), c = baseConfig();
   for (const module of ['discuss', 'run', 'review']) for (const cell of ['simple', 'normal', 'complex']) c.modules.default[module][cell] = 'claude code';

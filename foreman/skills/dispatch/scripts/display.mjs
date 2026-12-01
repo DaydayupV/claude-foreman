@@ -112,10 +112,10 @@ const D = {
   watchKeysQueued: '↑↓ scroll · x stop · q quit',
   watchCancelConfirm: (model) => `Press x again to stop ${model}, or any other key to cancel`,
   watchCancelSent: 'Asked it to stop; waiting…',
-  planStates: { complete: 'complete', degraded: 'degraded', pending: 'in progress', incomplete: 'incomplete' },
+  planStates: { complete: 'complete', pending: 'in progress', incomplete: 'incomplete' },
   hostNotSubmitted: "Claude Code seat hasn't submitted",
   watchPlanMissing: (list) => `missing required: ${list}`,
-  watchPlanDegraded: (valid, target, list) => `${valid}/${target} seats valid${list ? `; failed: ${list}` : ''}`,
+  watchPlanSeatsFailed: (valid, target, list) => `${valid}${target != null ? `/${target}` : ''} seats valid; failed: ${list}`,
   watchPlanNotStarted: (list) => `required seats not started yet: ${list}`,
   watchPlanSeat: (agent, seat, label) => `${agent} (seat ${seat}${label ? `, ${label}` : ''})`,
   watchPlanStale: (list) => `material changed during the review (stale): ${list}`,
@@ -505,16 +505,13 @@ function planNotes(plans, all) {
     const mainSeats = seats.filter((s) => !GAP_ROLE.test(s.role?.trim() || ''));
     const validMain = mainSeats.filter((s) => s.ok === true).length;
     const failedMain = mainSeats.filter((s) => ended(s) && s.ok !== true);
-    if (state === 'complete' && ['discuss', 'review'].includes(plan.module)
-      && plan.seat_target != null && validMain < plan.seat_target && failedMain.length > 0) {
-      state = 'degraded';
-    }
     const missing = needed.filter((s) => s.ok !== true), stopped = missing.filter(ended), waiting = missing.filter((s) => s.status === 'not_started');
     const labels = (list, detail = false) => D.list(list.map((s) => D.watchPlanSeat(s.agent, s.seat, detail ? s.label : null)));
     const host = plan.host && !runs.some((r) => r.meta.participant === 'host');
-    if (host && (state === 'complete' || state === 'degraded')) state = 'pending';
+    if (host && state === 'complete') state = 'pending';
     const detail = state === 'incomplete' && stopped.length ? D.watchPlanMissing(labels(stopped, true))
-      : state === 'degraded' && plan.seat_target != null ? D.watchPlanDegraded(validMain, plan.seat_target, failedMain.length ? labels(failedMain, true) : '')
+      : state === 'complete' && ['discuss', 'review'].includes(plan.module) && failedMain.length
+        ? D.watchPlanSeatsFailed(validMain, plan.seat_target, labels(failedMain, true))
       : state === 'pending' && waiting.length ? D.watchPlanNotStarted(labels(waiting)) : '';
     const stale = seats.filter((s) => s.stale), gap = seats.filter((s) => GAP_ROLE.test(s.role?.trim() || '') && s.ok !== true);
     const details = [host && D.hostNotSubmitted, detail, stale.length && D.watchPlanStale(labels(stale)), gap.length && D.watchPlanGap(labels(gap, true))].filter(Boolean).join('; ');

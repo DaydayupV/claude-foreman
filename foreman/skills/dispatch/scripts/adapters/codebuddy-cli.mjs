@@ -571,7 +571,9 @@ function validate(agent, key, check, text) {
   const why = M.invalid;
   check(text(agent.model), `${key}.model`, why.modelName);
   check(agent.bin == null || text(agent.bin), `${key}.bin`, why.stringOrNull);
-  check(agent.config_dir == null || text(agent.config_dir), `${key}.config_dir`, why.stringOrNull);
+  const configDir = agent.config_dir;
+  check(configDir == null || (text(configDir) && (path.isAbsolute(configDir) || /^~(?:[\\/]|$)/.test(configDir))),
+    `${key}.config_dir`, why.absolutePathOrNull);
   check(agent.run_access === undefined || RUN_ACCESS.includes(agent.run_access), `${key}.run_access`, why.runAccess);
 }
 

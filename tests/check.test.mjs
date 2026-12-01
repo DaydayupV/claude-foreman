@@ -5,7 +5,7 @@ import path from 'node:path';
 import { sandbox, output, baseConfig, apiAgent, opencodeAgent, MESSAGES } from './helpers.mjs';
 import { apiServer } from './fake/api-server.mjs';
 const M = MESSAGES.zh;
-const sandboxProbe = (mode, extra = []) => ['sandbox', ...extra, '-c', `sandbox_mode="${mode}"`, '--', ...(process.platform === 'win32' ? ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', 'Get-Location -ErrorAction Stop | Out-Null; Write-Output foreman-sandbox-ok'] : ['echo', 'foreman-sandbox-ok'])];
+const sandboxProbe = (mode, extra = []) => ['sandbox', ...extra, '-c', `sandbox_mode="${mode}"`, '--', ...(process.platform === 'win32' ? ['cmd', '/c', 'echo', 'foreman-sandbox-ok'] : ['echo', 'foreman-sandbox-ok'])];
 
 for (const lang of ['zh', 'en']) {
   test(`check opencode 检查两个档位并报告拒绝项 (${lang})`, async (t) => {
@@ -104,7 +104,7 @@ for (const loggedIn of [true, false]) {
     // 已登录时还会读一次模型清单、探测沙箱并发一次最小真实请求，避免假阳性
     assert.deepEqual(s.calls().map((c) => c.args), loggedIn
       ? [['--version'], ['login', 'status'], ['debug', 'models'], sandboxProbe('read-only'),
-        ['exec', '--json', '--skip-git-repo-check', '--ephemeral', '-m', 'fake-codex', '-c', 'model_reasoning_effort="low"', '-c', 'approval_policy="never"', '-']]
+        ['exec', '--json', '--skip-git-repo-check', '--ephemeral', '-m', 'fake-codex', '-c', 'model_reasoning_effort="low"', '-c', 'approval_policy="never"', '-c', 'sandbox_mode="read-only"', '-']]
       : [['--version'], ['login', 'status']]);
   });
 }
@@ -121,7 +121,7 @@ test('check Codex 真实探测发现 401 认证失败并给出修复提示，不
   assert.ok(r.agents.codex.fix.includes('401'));
 });
 
-test('Codex ChatGPT 登录态自动清理残留 CODEX_API_KEY；401 派发归为 auth_failed', async (t) => {
+test('Codex ChatGPT 登录时保留 CODEX_API_KEY 并按 provider 给提示；401 派发归为 auth_failed', async (t) => {
   const h = sandbox(t);
   const codexHome = path.join(h.home, '.codex');
   fs.mkdirSync(codexHome, { recursive: true });
@@ -130,13 +130,16 @@ test('Codex ChatGPT 登录态自动清理残留 CODEX_API_KEY；401 派发归为
   const s = h.scenario({ last_message: 'OK' });
   const checked = output(await h.bridge(['check', '--agent', 'codex'], { env: { ...s.env, CODEX_API_KEY: 'sk-stale-key' } }));
   assert.equal(checked.agents.codex.ok, true);
+  assert.equal(checked.agents.codex.fix, null);
+  assert.equal(checked.agents.codex.api_key_note, M.codexApiKeyNote);
   const execCall = s.calls().find((c) => c.operation === 'exec');
-  assert.equal(execCall.env.CODEX_API_KEY, undefined);
+  assert.equal(execCall.env.CODEX_API_KEY, 'sk-stale-key');
 
-  // provider 显式声明 env_key = "CODEX_API_KEY" 时保留 CODEX_API_KEY
+  // provider 显式声明 env_key = "CODEX_API_KEY" 时保留 key 且不提示
   fs.writeFileSync(path.join(codexHome, 'config.toml'), 'model_provider = "custom"\n[model_providers.custom]\nenv_key = "CODEX_API_KEY"\n');
   const s2 = h.scenario({ last_message: 'OK' });
-  output(await h.bridge(['check', '--agent', 'codex'], { env: { ...s2.env, CODEX_API_KEY: 'sk-custom-key' } }));
+  const explicit = output(await h.bridge(['check', '--agent', 'codex'], { env: { ...s2.env, CODEX_API_KEY: 'sk-custom-key' } }));
+  assert.equal(explicit.agents.codex.api_key_note, undefined);
   const execCall2 = s2.calls().filter((c) => c.operation === 'exec').at(-1);
   assert.equal(execCall2.env.CODEX_API_KEY, 'sk-custom-key');
 

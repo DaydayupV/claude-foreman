@@ -22,6 +22,7 @@ export const environmentReport = (checks, environment, agents) => {
   for (const [name, agent] of Object.entries(checks.agents)) {
     if (!checks.summary.agents[name].used_at.length) continue;
     if (agent.type === 'codex cli' && agent.sandbox?.checked.some((item) => item.ok === false)) issues.push(`⚠ ${M.reportIssue(M.reportCodexSandbox(name), agent.fix)}`);
+    if (agent.type === 'codex cli' && agent.api_key_note) issues.push(`⚠ ${M.reportIssue(M.reportCodexApiKey(name), agent.api_key_note)}`);
     if (agent.type === 'agy cli' && agent.sandbox && !agent.sandbox.available) issues.push(`⚠ ${M.reportAgySandboxWithFix(name, agent.fix || agySandboxInfo(name, agent.sandbox).fix)}`);
   }
   // 没有在用的 Codex 协作方、或者没查到沙箱（没装、没登录）时，不能说沙箱正常

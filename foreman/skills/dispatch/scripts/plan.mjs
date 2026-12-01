@@ -219,11 +219,6 @@ function planStatus(id, runs = null, plan = readPlan(id)) {
   const mainSeats = seats.filter((seat) => !isGapRole(seat.role));
   const validMain = mainSeats.filter((seat) => seat.ok === true).length;
   const failedMain = mainSeats.filter((seat) => ended(seat) && seat.ok !== true);
-  // 讨论/审查有外部席失败导致有效席数低于 seat_target 时标为 degraded，避免误报 complete。
-  if (state === 'complete' && ['discuss', 'review'].includes(plan.module)
-    && plan.seat_target != null && validMain < plan.seat_target && failedMain.length > 0) {
-    state = 'degraded';
-  }
   // 补漏席还没交回有效结果（没启动、还在跑、失败或结果无效）都算没跑完。
   const gap = seats.filter((seat) => isGapRole(seat.role) && seat.ok !== true);
   const missing = needed.filter((seat) => seat.ok !== true).map(({ seat, agent, status }) => ({ seat, agent, status, label: labels.get(seat) ?? D.statusName(status) }));
@@ -236,7 +231,7 @@ function planStatus(id, runs = null, plan = readPlan(id)) {
       rounds: answers.map(({ id: run_id, meta: m }) => ({ round: m.round, run_id, submitted_at: m.submitted_at, report_sha256: m.report_sha256, model: m.model, author: m.author })),
       before_external_start: !external.length ? null : !!first && Date.parse(first) < Math.min(...external.map((run) => Date.parse(run.meta.started_at))) };
     if (!answers.length) {
-      if (state === 'complete' || state === 'degraded') state = 'pending';
+      if (state === 'complete') state = 'pending';
       missing.unshift({ seat: 0, agent: 'claude-code', status: 'not_submitted', label: D.hostNotSubmitted });
     }
   }
@@ -261,7 +256,8 @@ function describePlans(runs, all = runs.all ?? runs) {
     const ended = missing.filter((s) => !['not_started', 'running', 'not_submitted'].includes(s.status));
     const waiting = missing.filter((s) => s.status === 'not_started');
     const detail = state === 'incomplete' && ended.length ? D.watchPlanMissing(seats(ended, (s) => s.label))
-      : state === 'degraded' && target != null ? D.watchPlanDegraded(valid, target, failed.length ? seats(failed, (s) => s.label) : '')
+      : state === 'complete' && ['discuss', 'review'].includes(plan.module) && failed.length
+        ? D.watchPlanSeatsFailed(valid, target, seats(failed, (s) => s.label))
       : state === 'pending' && waiting.length ? D.watchPlanNotStarted(seats(waiting, () => null)) : '';
     const stale = statuses.filter((s) => s.stale === true);
     const gapLabel = (s) => {

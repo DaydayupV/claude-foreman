@@ -304,7 +304,7 @@ test('无必选计划要每席结束且至少一席有效，review 允许非空�
   const out = await status(); assert.equal(out.state, 'incomplete'); assert.deepEqual(out.missing_required, []);
 });
 
-test('无必选讨论席位失败导致有效席数低于 seat_target 时报 degraded 而非 complete', async (t) => {
+test('无必选讨论的席位都结束且有有效结果时，已完成的计划行列出失败席位', async (t) => {
   const h = sandbox(t), c = baseConfig();
   c.agents.second = { ...c.agents.codex };
   c.agents.third = { ...c.agents.codex };
@@ -320,12 +320,15 @@ test('无必选讨论席位失败导致有效席数低于 seat_target 时报 deg
   seedRun(h, '20000101-seat-2', { ...meta, seat: 2, agent: 'second', status: 'failed' }, { status: 'failed' });
   seedRun(h, '20000101-seat-3', { ...meta, seat: 3, agent: 'third', status: 'done' }, { status: 'done', report: discussion });
   const st = output(await h.bridge(['status', '--plan', p.plan_id]));
-  assert.equal(st.state, 'degraded');
+  assert.equal(st.state, 'complete');
   assert.equal(st.valid_seats, 1);
-  assert.equal(st.failed_seats.length, 2);
+  assert.deepEqual(st.failed_seats, [
+    { seat: 1, agent: 'codex', status: 'auth_failed', label: 'auth failed' },
+    { seat: 2, agent: 'second', status: 'failed', label: 'failed' },
+  ]);
   const groupOut = await h.bridge(['status', '--group', p.group]);
   assert.equal(groupOut.code, 0, groupOut.stderr);
-  assert.ok(groupOut.stdout.includes(`Plan ${p.plan_id}: degraded; 1/4 seats valid; failed: codex (seat 1, auth failed), second (seat 2, failed)`), groupOut.stdout);
+  assert.ok(groupOut.stdout.includes(`Plan ${p.plan_id}: complete; 1/4 seats valid; failed: codex (seat 1, auth failed), second (seat 2, failed)`), groupOut.stdout);
 });
 
 test('旧计划 status --plan 列出未启动的补漏和 gap 席，跑完后清空且不改变 state 算法', async (t) => {

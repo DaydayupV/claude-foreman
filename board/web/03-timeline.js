@@ -172,7 +172,7 @@ function thinkingLine(lane, t) {
   for (let i = lane.events.length - 1; i >= 0; i--) {
     const ev = lane.events[i];
     if (ev.ts > t) continue;
-    if (ev.k === 'msg' || ev.k === 'end' || ev.k === 'report') return '';
+    if (ev.k === 'cmd' || ev.k === 'msg' || ev.k === 'end' || ev.k === 'report') return '';
     if (ev.k === 'think') {
       if (!running && t - ev.ts > 90000) return '';
       return ev.t ? `✻ ${ev.t}` : '✻ thinking…';

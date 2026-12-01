@@ -148,6 +148,7 @@ test('confirm 有非法值或未知键时，图像照常询问，start 按默认
 test('会话提醒列出未正常结束的执行任务，取消后不再列出', async (t) => {
   const h = sandbox(t);
   for (const status of ['timeout', 'stalled', 'quota_exhausted', 'interrupted']) seedRun(h, `exec-${status}`, { status });
+  seedRun(h, 'exec-auth_failed', { status: 'auth_failed' });
   seedRun(h, 'ignored-discuss', { kind: 'discuss', mode: 'discuss', status: 'timeout' });
   seedRun(h, 'ignored-cancelled', { status: 'cancelled' });
   seedRun(h, 'ignored-other-project', { status: 'timeout', cwd: path.join(h.home, 'other-project') });
@@ -155,6 +156,7 @@ test('会话提醒列出未正常结束的执行任务，取消后不再列出',
   const context = () => h.hook('session-reminder.mjs').then((r) => output(r).hookSpecificOutput.additionalContext);
   const before = await context();
   for (const status of ['timeout', 'stalled', 'quota_exhausted', 'interrupted']) assert.ok(before.includes(`exec-${status}`));
+  assert.ok(before.includes('exec-auth_failed｜run｜合成任务｜认证失败（401）'));
   assert.ok(!before.includes('ignored-'));
   const result = output(await h.bridge(['cancel', '--run', 'exec-timeout']));
   assert.equal(result.dismissed, true);
