@@ -7,14 +7,15 @@ import { SCHEMA, DISCUSS_SCHEMA, REVIEW_SCHEMA } from '../config.mjs';
 import { MAX_REVIEW_CHARS, reviewPatchText } from '../review-scope.mjs';
 import { newRunDir, isCancelled, cancelSource, announceBoard } from '../records.mjs';
 import { startRun, finishDiscussion, execute, eventWriter, runLimits, reportWithRepair, spawnCli, validateSchema } from '../runner.mjs';
-import { M, die, killTree, readAttachments, filesOutside, focusFiles, relativePath, closestMatches, sleep } from '../util.mjs';
+import { M, die, killTree, readAttachments, readImages, filesOutside, focusFiles, relativePath, closestMatches, sleep } from '../util.mjs';
 import { D, modelLabel, toolLabel } from '../format.mjs';
 import { defaultMaxParallel } from './parallel.mjs';
 import { AGY_EFFORTS, splitAgyModel, agyFamilies, agyModelId } from './agy-models.mjs';
 import { agyCommand, guardEnvironment, policyFor, prepareAgyRun, preflightAgy, scanProject, unsafeWriteRoot, queryAgy, probeSandbox, agySandboxInfo, windowsSandboxSettings, workDir, removeWorkDir, timeLeft } from './agy-setup.mjs';
 import { spawnSync } from 'node:child_process';
 
-const capabilities = { modes: ['run', 'discuss', 'review'], isolation: 'tools', reads_code: true, reads_images: false, native_schema: false,
+// read_file 把图片本身交给模型（2026-12 实测 gemini-4-neon 能说出图里的形状、颜色和数量），所以能做 visual 审查。
+const capabilities = { modes: ['run', 'discuss', 'review'], isolation: 'tools', reads_code: true, reads_images: true, native_schema: false,
   native_review: false, images: false, resume: true, command_start_events: true };
 const PROGRESS_MS = Number(process.env.FOREMAN_TEST_PROGRESS_MS) || 5000;
 const TOOL_FAILED = 'tool failed';
@@ -186,7 +187,8 @@ async function executeAgy(ctx) {
   const review = ctx.kind === 'review', exec = ctx.kind === 'exec';
   if (exec && unsafeWriteRoot(cwd)) die(M.agyWriteRootUnsafe(cwd));
   const schemaText = fs.readFileSync(review ? REVIEW_SCHEMA : exec ? SCHEMA : DISCUSS_SCHEMA, 'utf8');
-  const files = readAttachments(opts.file, cwd, false), schema = JSON.parse(schemaText), outside = filesOutside(files, [cwd, ...ctx.addDirs]);
+  const visual = review && ctx.reviewTarget === 'visual';
+  const files = visual ? readImages(opts.file, cwd) : readAttachments(opts.file, cwd, false), schema = JSON.parse(schemaText), outside = filesOutside(files, [cwd, ...ctx.addDirs]);
   if (outside.length) die(M.filesOutsideCwd(ctx.agentName, M.list(outside), true));
   let prompt, promptFor;
   if (review) {
@@ -199,7 +201,8 @@ async function executeAgy(ctx) {
       if (material.tooLarge) die((scope.kind === 'commit' ? M.reviewCommitTooLarge : M.reviewTooLarge)(material.chars, MAX_REVIEW_CHARS));
       parts.push(M.reviewMaterial(material.fileList, material.patch, material.fence, material.note));
     }
-    promptFor = (shell) => [M.agyReviewPrompt(cwd, scope?.description || ctx.reviewTarget, shell), ...parts, M.reviewFooter(ctx.reviewTarget), M.reviewSchemaFooter(schemaText)].join('\n\n');
+    const lead = (shell) => visual ? M.agyReviewPromptVisual(cwd) : M.agyReviewPrompt(cwd, scope?.description || ctx.reviewTarget, shell);
+    promptFor = (shell) => [lead(shell), ...parts, M.reviewFooter(ctx.reviewTarget), M.reviewSchemaFooter(schemaText)].join('\n\n');
   } else if (exec) prompt = ctx.parent
     ? `${brief}${focusFiles(files)}\n\n${M.resumeFooter}\n\n${M.opencodeRunResumeFooter}\n`
     // 附加目录对 agy 的执行只能读（守卫拒绝写入），不能照通用写法写成“另可改动”。

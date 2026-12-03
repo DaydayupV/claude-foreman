@@ -160,6 +160,7 @@ const zh = {
     : `- 这是方案讨论，不是执行任务。你只能用 read_file 读 ${cwd} 下的文件，不能运行命令，也没有在代码里搜索、列目录的工具；项目的文件清单附在最后，按清单里的路径读。查资料可以用 search_web 搜网页。不要修改任何文件。`),
   agyReviewPrompt: (cwd, scope, shell) => `你在做代码审查，只审查，不改任何文件。项目目录：${cwd}。审查范围：${scope}。下面"要审查的改动"是调度方用 git 算好的改动材料；需要更多上下文时，用 read_file 读 ${cwd} 下的文件${shell
     ? '，也可以用 run_command 在 agy 的沙箱里跑只读命令（比如 git log、git grep）' : '（这次不能运行命令，也没有搜索工具，按改动里的路径读）'}。运行期间没有人能回答你，不要提问后等待。`,
+  agyReviewPromptVisual: (cwd) => `你在做视觉审查，只审查，不改任何文件。项目目录：${cwd}。请检查下面"重点文件"列出的图片（截图、播放文件或渲染结果）：用 read_file 逐张打开，它会把图片本身交给你；按审查说明找出画面上的问题，位置写图片文件名和画面里的位置。运行期间没有人能回答你，不要提问后等待。`,
   agyGuardUsage: '用法：agy-guard install|uninstall|status',
   agyInvalidHooks: (file, error) => `无法严格解析 ${file}，这次不派 agy，也不改写文件：${error}`,
   agyGuardInvalid: '这次不派 agy：foreman-guard 的配置或守卫文件不完整，请运行 agy-guard install 修复。',
@@ -927,7 +928,7 @@ ${web
   reviewTargetNeedsFile: (target) => `--target ${target} 要用 --file 写明审查哪些文件（可以给多次）`,
   reviewScopeDiffOnly: '--uncommitted、--base 和 --commit 只用于 --target diff',
   reviewVisualNotImage: (file) => `--target visual 的 --file 只能是图片（png、apng、jpg、jpeg、gif、webp），不能带行范围：${file}`,
-  readsImagesRequired: (name, type) => `${name}（${type}）不能看图，不能做 visual 审查。visual 只派给能看图的协作方（capabilities.reads_images 为 true，目前只有 Codex CLI）`,
+  readsImagesRequired: (name, type) => `${name}（${type}）不能看图，不能做 visual 审查。visual 只派给能看图的协作方（capabilities.reads_images 为 true，目前是 Codex CLI 和 agy CLI）`,
   planReviewOnly: '--target、--file、--uncommitted、--base 和 --commit 只用于审查计划（--module review）',
   planMaterialFlags: (id) => `计划 ${id} 已经定好了审查对象和材料，启动席位时不要再写 --target、--file、--uncommitted、--base 或 --commit`,
   planMaterialChanged: (id) => `计划 ${id} 建好以后，要审查的材料变了（指纹和计划里的不一致），这一席没有启动。请按现在的材料重建计划`,
@@ -1142,6 +1143,7 @@ const en = {
     : `- This is a design discussion, not a hands-on task. You can only read files under ${cwd} with read_file; you can't run commands and have no tools for searching or listing the code. The project's file list is attached at the end, so read files by the paths in it. To look things up on the web, use search_web. Don't change any files.`),
   agyReviewPrompt: (cwd, scope, shell) => `You are doing a code review: review only, don't change any files. Project directory: ${cwd}. Scope: ${scope}. "Changes to review" below is the review material computed by the dispatcher with git; for more context, read files under ${cwd} with read_file${shell
     ? ", or run read-only commands in agy's sandbox with run_command (for example git log, git grep)" : " (you can't run commands this time and have no search tool, so read by the paths in the changes)"}. Nobody can answer you while you run, so don't ask and wait.`,
+  agyReviewPromptVisual: (cwd) => `You are doing a visual review: review only, don't change any files. Project directory: ${cwd}. Check the images listed under "Key files" below (screenshots, playback files or renders): open each one with read_file, which hands you the image itself; find the problems the review brief asks about, and give each location as the image file name plus where in the picture. Nobody can answer you while you run, so don't ask and wait.`,
   agyGuardUsage: 'Usage: agy-guard install|uninstall|status',
   agyInvalidHooks: (file, error) => `Cannot strictly parse ${file}; agy won't be dispatched and the file won't be rewritten: ${error}`,
   agyGuardInvalid: "agy not dispatched: foreman-guard's config or guard files are incomplete; run agy-guard install to repair them.",
@@ -1913,7 +1915,7 @@ ${web
   reviewTargetNeedsFile: (target) => `--target ${target} needs --file to say which files to review (repeat it for several)`,
   reviewScopeDiffOnly: '--uncommitted, --base and --commit only go with --target diff',
   reviewVisualNotImage: (file) => `With --target visual, --file must be an image (png, apng, jpg, jpeg, gif, webp) without a line range: ${file}`,
-  readsImagesRequired: (name, type) => `${name} (${type}) can't read images, so it can't do a visual review. Visual reviews only go to agents that can (capabilities.reads_images is true; for now only Codex CLI)`,
+  readsImagesRequired: (name, type) => `${name} (${type}) can't read images, so it can't do a visual review. Visual reviews only go to agents that can (capabilities.reads_images is true; for now Codex CLI and agy CLI)`,
   planReviewOnly: '--target, --file, --uncommitted, --base and --commit are only for review plans (--module review)',
   planMaterialFlags: (id) => `Plan ${id} already fixes what to review and the material; don't pass --target, --file, --uncommitted, --base or --commit when starting a seat`,
   planMaterialChanged: (id) => `The material for plan ${id} has changed since the plan was created (its fingerprint no longer matches), so this seat wasn't started. Recreate the plan for the current material`,

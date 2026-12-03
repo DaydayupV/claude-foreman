@@ -1667,6 +1667,19 @@ test('agy 提示词在探针后选择读命令权限，讨论和审查无 shell 
   }
 });
 
+test('agy 能做 visual 审查：read_file 逐图打开的提示词，只收图片，能力里 reads_images 为真', async (t) => {
+  const h = sandboxWithProbe(t); configure(h); await install(h); h.write('shot.PNG', Buffer.from([0, 1])); h.write('notes.txt', 'text\n');
+  const visual = (file) => taskArgs(h, 'review', ['--agent', 'agy', '--target', 'visual', '--file', file]);
+  const r = output(await h.bridge(visual('shot.PNG')));
+  const prompt = read(path.join(r.run_dir, 'brief.md'));
+  assert.equal(r.status, 'done'); assert.equal(r.review_target, 'visual'); assert.equal(r.review_scope.files_total, 1);
+  assert.ok(prompt.startsWith(M.agyReviewPromptVisual(h.cwd))); assert.ok(prompt.includes('- shot.PNG'));
+  assert.equal(prompt.includes('要审查的改动'), false); assert.equal(prompt.includes('你在做代码审查'), false);
+  failed(await h.bridge(visual('notes.txt')), M.reviewVisualNotImage('notes.txt'));
+  assert.equal(output(await h.bridge(['config'])).agents_status.agy.capabilities.reads_images, true);
+  for (const locale of ['zh', 'en']) assert.ok(MESSAGES[locale].agyReviewPromptVisual('project').includes('read_file'));
+});
+
 test('agy 两席同时启动时 hooks 查询不占锁且每次请求只查一次', async (t) => {
   const h = sandboxWithProbe(t); configure(h); await install(h);
   const warm = output(await run(h)); assert.ok(warm.notes.some((n) => n.startsWith(M.agySandboxResult({}).split('{')[0])));

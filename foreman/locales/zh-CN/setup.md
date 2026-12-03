@@ -152,7 +152,7 @@ $ARGUMENTS
 - 推理强度只从 ② 里列出的档位选，按模型的档位分两种（`config` 输出里候选的 `tier`，或者 `cli.mjs tiers --model <模型>`；未评级的按中档算）：
   - **弱档、中档模型三级都选最高档**（比如 `max`、`xhigh`；只有一档的就用那一档）。它们主要当第 1 轮独立出稿的广度席，想得深一点才更容易查出别人漏的东西；这类模型便宜，开到最高档多花得有限。价格明显偏高的弱档模型照样用最高档，但按下面的规则只放在 complex。
   - **强档模型按等级选**：simple 选偏低的一档（比如 `medium`），normal 选默认档或高一档（比如 `high`），complex 选最高的常用档（比如 `max`）。更高的档位在说明里写着明显更慢、更贵时，用户要求才推荐。
-- 执行只能交给 `codex cli`，或者写了 `run_access` 的 `opencode cli` / `pi cli` / `agy cli` / `codebuddy cli`。审查优先用 Codex（能跑只读命令核实，也是目前唯一能看图、能做截图检查的），opencode、pi 和 CodeBuddy 也能审。API 能参加讨论和审查，审查时只审文本材料（补丁、文件内容），不能审截图。
+- 执行只能交给 `codex cli`，或者写了 `run_access` 的 `opencode cli` / `pi cli` / `agy cli` / `codebuddy cli`。审查优先用 Codex（能跑只读命令核实，也能看图、做截图检查），opencode、pi、agy 和 CodeBuddy 也能审，其中 agy 也能看图。API 能参加讨论和审查，审查时只审文本材料（补丁、文件内容），不能审截图。
 - Codex 的讨论和审查推荐设只读沙箱：在 `agents.<代号>.sandbox` 里把 `review`、`discuss` 设成 `"read-only"`，系统会拦下写入（结果的只读保障是 `sandbox`）；不设时只靠规则和事后对比快照（`audited`）。Windows 上设之前看 ① 的 Codex 沙箱：只读沙箱起不来时，按 `check` 的修法在 `~/.codex/config.toml` 的 `[windows]` 里写 `sandbox = "unelevated"`。执行的沙箱不在这里改。
 - 审查尽量和执行用不同的模型：同一个模型审自己写的改动，盲区会重复。能做审查的只有执行用的那个模型时，照常推荐，并在理由里说明这一点（到时 Claude Code 会在汇报里注明是同一个模型审的）。
 - 同一家厂商的账号可能被 opencode、pi 和 API 共用，并发按账号算（比如有的 Moonshot 账号同时只允许 1 个请求）：同一级讨论里不要放两个用同一个受限账号的参与方。
