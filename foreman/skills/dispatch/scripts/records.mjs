@@ -220,7 +220,7 @@ async function newRunDir(ctx) {
                 const sequence = Math.max(readSequence(sequenceFile), waiting.lastSequence ?? 0) + 1;
                 atomicJson(sequenceFile, sequence);
                 const now = Date.now();
-                ticket = { sequence, pid: process.pid, agent: candidate.agent, claude_session: CLAUDE_SESSION,
+                ticket = { sequence, pid: process.pid, agent: candidate.agent, claude_session: CLAUDE_SESSION, cwd: ctx.cwd,
                   group: candidate.group, plan: ctx.plan ?? null, seat: ctx.seat ?? null, title: ctx.title ?? null,
                   queued_at: new Date(now).toISOString(), expires_at: new Date(now + timeout * 60000).toISOString(),
                   pid_started_at: new Date(performance.timeOrigin).toISOString(), file: path.join(dir, `${sequence}.json`) };

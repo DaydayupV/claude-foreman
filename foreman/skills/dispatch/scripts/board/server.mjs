@@ -236,7 +236,7 @@ async function main() {
   const address = (lock) => `board: http://127.0.0.1:${lock.port}/${lock.token}/?${query}`;
   if (reused) { process.stdout.write(`${address(reused)} (reused pid ${reused.pid})\n`); return; }
 
-  const options = { transcript: values.transcript, session: values.session, claudeDir: values['claude-dir'] || path.join(os.homedir(), '.claude', 'projects'),
+  const options = { transcript: values.transcript, session: values.session, claudeDir: values['claude-dir'] || path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects'),
     lead: Number(values.lead ?? 10), tail: Number(values.tail ?? 5), prices: loadPrices(values.prices || path.join(here, '../prices.json')) };
   // 与轮询间隔变量一样只供测试缩小上限，不作为用户配置。
   const replayLimitBytes = process.env.FOREMAN_TEST_REPLAY_LIMIT_BYTES == null ? undefined : Number(process.env.FOREMAN_TEST_REPLAY_LIMIT_BYTES);
