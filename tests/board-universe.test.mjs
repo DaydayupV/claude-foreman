@@ -43,6 +43,33 @@ function temp(t) {
   return { root, options, write, session, run };
 }
 
+test('direct CLI dispatches without local transcripts appear in the live map and detail feed', (t) => {
+  const f = temp(t), cwd = path.join(f.root, 'work');
+  f.session('unrelated', [row('user', now, 'other conversation')]);
+  const meta = { cwd, claude_session: null, group: 'review' };
+  f.run('first', meta);
+  f.run('second', { ...meta, status: 'running', ended_at: null });
+  f.run('elsewhere', { ...meta, cwd: path.join(f.root, 'other') });
+  f.run('remote', { ...meta, claude_session: 'vps-session' });
+  const universe = createUniverse(f.options), feed = createFeed(f.options.runs, f.options);
+  const synthetic = universe.read().sessions.find((s) => s.cwd === cwd && s.id !== 'vps-session');
+  assert.equal(synthetic.state, 'dispatching');
+  assert.deepEqual(new Set(synthetic.runs.map((r) => r.id)), new Set(['first', 'second']));
+  const details = feed.read({ session: synthetic.id });
+  assert.deepEqual(new Set(details.runs.map((r) => r.id)), new Set(['first', 'second']));
+  assert.ok(details.runs.every((r) => r.session === synthetic.id));
+  assert.ok(details.events.some((e) => e.run === 'second' && e.k === 'start'));
+  f.run('second', meta);
+  assert.equal(universe.read().sessions.find((s) => s.id === synthetic.id).state, 'idle');
+  assert.ok(feed.read({ session: synthetic.id }).events.some((e) => e.run === 'second' && e.k === 'end'));
+  assert.deepEqual(feed.read({ session: 'vps-session' }).runs.map((r) => r.id), ['remote']);
+  f.session('vps-session', [row('user', now, 'arrived')]);
+  const real = universe.read().sessions.filter((s) => s.id === 'vps-session');
+  assert.equal(real.length, 1);
+  assert.equal(real[0].title, 'arrived');
+  assert.equal(real[0].runs[0].id, 'remote');
+});
+
 test('the star map does not take a <synthetic> reply as the conversation\'s model', (t) => {
   const f = temp(t);
   f.session('only', [row('user', now - 3000, 'go'), answer(now - 2000, { model: '<synthetic>' })]);

@@ -1,11 +1,20 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { parseTranscriptLines, createTranscriptParser, plainCommand, BUSY_MAX } from './claude-feed.mjs';
 import { priceFor, costOf } from '../prices.mjs';
 import { roundOf, resultOutcome, realErrors, reviewFinding, reviewCounts, current, queuedStarted } from '../display.mjs';
 import { queuedRuns, CLAUDE_SESSION } from '../records.mjs';
 
 export const ms = (v) => v == null ? null : typeof v === 'number' ? v : Date.parse(v);
+// Direct CLI calls may have neither a local transcript nor a Claude session ID.
+// Group unowned work by working directory in the board's in-memory view only.
+export function boardRecord(record) {
+  if (!record || record.claude_session || typeof record.cwd !== 'string' || !record.cwd) return record;
+  const cwd = process.platform === 'win32' ? path.win32.normalize(record.cwd).toLowerCase() : record.cwd;
+  const key = createHash('sha256').update(cwd).digest('hex');
+  return { ...record, claude_session: `foreman-workdir-${key}` };
+}
 const oneLine = (v) => String(v ?? '').replace(/\r/g, '').split('\n').map((s) => s.trim()).filter(Boolean).join(' ⏎ ');
 const clip = (v, n = 160) => v == null ? null : oneLine(v).slice(0, n);
 const first = (v) => String(v ?? '').trim().split(/\r?\n/).find((s) => s.trim()) || '';
@@ -600,7 +609,7 @@ export function createFeed(root, options = {}) {
       const signature = `${st.size}:${st.mtimeMs}`;
       if (run.signatures[name] === signature) continue;
       const value = json(file);
-      if (value) { run[name] = value; run.signatures[name] = signature; }
+      if (value) { run[name] = name === 'meta' ? boardRecord(value) : value; run.signatures[name] = signature; }
     }
     settleRun(run);
     return run;
@@ -756,7 +765,7 @@ export function createFeed(root, options = {}) {
       selected = selectScope(available(), params, now);
       for (const run of selected.runs) if (!updated.has(run.id)) update(run.id);
       // 一个记录根目录每轮只扫一次票据、批量核验一次进程，再按组和会话分配。
-      const waiting = params.replay != null ? [] : queuedRuns(null, root);
+      const waiting = params.replay != null ? [] : queuedRuns(null, root).map(boardRecord);
       const newestTicket = [...waiting].filter((q) => params.group == null || q.group === params.group).sort((a, b) => ms(b.queued_at) - ms(a.queued_at))[0];
       const session = params.session ?? options.session ?? (selected.runs.length ? selected.runs[0].meta.claude_session
         : newestTicket ? newestTicket.claude_session : CLAUDE_SESSION);
@@ -774,7 +783,7 @@ export function createFeed(root, options = {}) {
         const ids = selected.scope.kind === 'session' ? params.sessions ?? new Set([selected.scope.value]) : null;
         for (const id of freshPlans(now)) {
           if (have.has(clip(id))) continue;
-          const ev = planEvent(id), p = plans.get(id)?.value;
+          const ev = planEvent(id), p = boardRecord(plans.get(id)?.value);
           if (ev && (ids ? ids.has(p.claude_session) : p.group === selected.scope.value && (p.claude_session ?? null) === (session ?? null))) data.events.push(ev);
         }
       }

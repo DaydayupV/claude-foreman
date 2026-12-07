@@ -307,6 +307,8 @@ flowchart TD
 - **费用**一律按各模型的官方 API 价格算，用来比较各家花了多少。它和实际扣费可能不一样：Codex 和 Claude Code 的订阅不按 token 计费，opencode 和 pi 走它们自己的账户。查不到价格的模型显示 `?`。
 - **看板服务**是本机所有对话共用的一个本地进程，只能从 127.0.0.1 访问，地址里带一个随机令牌。它只读你的对话记录和运行记录，30 分钟没人看也没任务在跑就自己退出；重新启动时地址不变，之前给过的链接照样能打开。
 - **看板链接要当密码看待**：本机任何人拿到链接，都能在服务运行时打开看板。想换一个地址，先用 `node <插件的 scripts 目录>/cli.mjs board --stop` 关掉服务，再删掉运行记录目录里的 `board.address.json`。
+
+如果 VPS 上的 Claude 通过 SSH 派活，在保存 Foreman 运行记录的电脑上打开看板。即使 Claude 对话日志只在 VPS 上，星图也能展示各席位的运行情况。没有传入 `CLAUDE_CODE_SESSION_ID` 的任务按工作目录共用一个 `Foreman` 条目；每次调用时传入原始会话 ID，就能分开同一目录里的多个对话。主持方的发言和用量需要看板所在电脑能读取对应的对话日志。从另一台电脑查看时，运行 `ssh -N -L 127.0.0.1:PORT:127.0.0.1:PORT HOST`，把 `PORT` 替换成链接里的端口，`HOST` 替换成运行看板的 SSH 目标，再打开原链接。
 - 需要较新的浏览器（Chrome 或 Edge 111、Firefox 113、Safari 16.2 及以上），服务加标签页大约占 200 MB 内存；内存紧张的电脑上，`/foreman:setup` 会建议关着。
 
 回放已结束的对话来排查问题，见 [references/cli.md](../foreman/locales/zh-CN/references/cli.md) 里的 `board` 一节。

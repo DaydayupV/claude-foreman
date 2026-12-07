@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { promptOf, toolsOf, turnEnded, BUSY_MAX } from './claude-feed.mjs';
 import { queuedRuns } from '../records.mjs';
 import { resultOutcome } from '../display.mjs';
-import { ms, transient, stat, json, newTail, readLines, append, runMessage, laneOf, settleRun,
+import { ms, transient, stat, json, newTail, readLines, append, runMessage, laneOf, settleRun, boardRecord,
   usageTotals, hostCost, costFields, createFeed, buildReplay, replayClock, usageReader, keepUsage } from './feed.mjs';
 
 const keyOf = (cwd) => cwd ? cwd.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase() : '?';
@@ -419,7 +419,7 @@ export function createUniverse(options) {
       // 基线结果可能迟到，累计用量不能沿用缺基线时缓存的消息。
       if (run.result?.usage_scope === 'session_total') run.message = null;
       return run.message ??= { ...runMessage(run, laneOf(run, runs), options.prices, runs, { display: false }),
-        session: run.meta.claude_session, host: run.meta.participant === 'host', since: run.tail.state.since ?? null };
+        session: boardRecord(run.meta).claude_session, host: run.meta.participant === 'host', since: run.tail.state.since ?? null };
     });
   };
   const read = (now = options.now?.() ?? Date.now()) => {
@@ -496,13 +496,33 @@ export function createUniverse(options) {
     };
     // 排队目录一时读不了（别的进程正在建、删票据，或者被占用）：这一拍按没有票据算，不让整份星图读不出来
     let waiting = [];
-    try { waiting = queuedRuns(null, options.runs); } catch { /* 下一拍再读 */ }
+    try { waiting = queuedRuns(null, options.runs).map(boardRecord); } catch { /* 下一拍再读 */ }
     const all = readRuns(now).map((r) => merged.has(r.session) ? { ...r, session: merged.get(r.session) } : r);
     // 用桌面版时只列桌面版对话列表里有的（和侧栏一致）：命令行里 claude -p 之类的一次性调用、别的工具起的会话不列。
     // 例外是派过任务的对话（同一台机器上桌面版和终端里的 claude 混用时）：不列的话它的看板链接飞不进去。
     // 一份桌面版元数据都没有（只用命令行）时全部照列
     const desktopOnly = lineage.known?.size > 0, dispatched = desktopOnly ? new Set(all.map((r) => r.session)) : null;
-    const selected = [...sessions.values()].filter((s) => s.last_at != null && s.last_at >= cutoff && !hidden.has(s.id) && !merged.has(s.id) && (!desktopOnly || lineage.known.has(s.id) || dispatched.has(s.id))).sort((a, b) => b.last_at - a.last_at || a.id.localeCompare(b.id)).slice(0, 200);
+    // A remote host's transcript may never exist here. Use only recorded dispatch
+    // activity in that case. A local transcript takes over as soon as it appears.
+    const visible = new Map(sessions), activeDispatches = new Set();
+    for (const run of all) {
+      if (!run.session || sessions.get(run.session)?.last_at != null || hidden.has(run.session) || merged.has(run.session)) continue;
+      const cwd = runs.get(run.id)?.meta.cwd;
+      if (!cwd || !Number.isFinite(run.started_at)) continue;
+      let s = visible.get(run.session);
+      if (!s || s.file) {
+        s = newSession(run.session);
+        s.root = s.cwd = cwd;
+        s.title = `Foreman · ${path.basename(cwd) || cwd}`;
+        s.last = { ended: true };
+        visible.set(s.id, s);
+      }
+      s.started_at = Math.min(s.started_at ?? Infinity, run.started_at);
+      if (run.status === 'running') activeDispatches.add(s.id);
+      const at = run.ended_at ?? run.started_at;
+      s.last_at = Math.max(s.last_at ?? -Infinity, at);
+    }
+    const selected = [...visible.values()].filter((s) => s.last_at != null && (s.last_at >= cutoff || activeDispatches.has(s.id)) && !hidden.has(s.id) && !merged.has(s.id) && (!desktopOnly || lineage.known.has(s.id) || dispatched.has(s.id))).sort((a, b) => b.last_at - a.last_at || a.id.localeCompare(b.id)).slice(0, 200);
     // 父子关系按桌面版现在的 id 记。对话换了 id、新的那份记录还没写出来时，星图上显示的还是先前那份（没并进去）：
     // 先前的 id 也接上它的父对话，指向的父对话没显示、显示的是它先前那份时，改指向显示的那份
     const parents = new Map(lineage.parents), shown = new Set(selected.map((s) => s.id));
