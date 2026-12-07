@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
 import { SCHEMA, DISCUSS_SCHEMA, REVIEW_SCHEMA } from '../config.mjs';
 import { newRunDir } from '../records.mjs';
@@ -17,7 +18,11 @@ function codexOptions(agent, { model, effort, mode, webSearch }) {
   const args = [];
   if (model) args.push('-m', model);
   if (effort != null) args.push('-c', `model_reasoning_effort="${effort}"`);
-  if (agent.sandbox?.[mode]) args.push('-c', `sandbox_mode="${agent.sandbox[mode]}"`);
+  // Windows SSH 的只读策略不依赖桌面转发能否启用。
+  const fallback = mode === 'review' || mode === 'discuss' ? 'read-only' : null;
+  const sshPolicy = windowsSsh() && !agent.sandbox?.[mode] ? codexConfigValue('sandbox_mode') || fallback : null;
+  const policy = agent.sandbox?.[mode] || (sshPolicy === 'read-only' ? sshPolicy : null);
+  if (policy) args.push('-c', `sandbox_mode="${policy}"`);
   args.push('-c', `approval_policy="${agent.approval ?? 'never'}"`);
   if ((mode === 'discuss' || mode === 'run') && webSearch === null) args.push('-c', 'web_search="live"');
   return args;
@@ -67,6 +72,33 @@ const CODEX_AUTH_ERROR = /\b(?:401\s+Unauthorized|status(?:\s+code)?(?:\s*:\s*|\
 
 function windowsSsh() {
   return process.platform === 'win32' && (process.env.SSH_CONNECTION || process.env.SSH_CLIENT);
+}
+
+let signedInDesktop;
+function useDesktopRelay() {
+  if (!windowsSsh() || process.env.FOREMAN_WINDOWS_SSH_DESKTOP_RELAY !== '1') return false;
+  if (signedInDesktop === undefined) {
+    const quser = path.join(process.env.SystemRoot, 'System32', 'quser.exe');
+    signedInDesktop = spawnSync(quser, [os.userInfo().username], {
+      windowsHide: true, stdio: 'ignore', timeout: 2000,
+    }).status === 0;
+  }
+  return signedInDesktop;
+}
+
+// 这类任务要不要走桌面转发，check 和实际派发共用。哪里都没写沙箱时，讨论和审查按只读算。
+function relayed(agent, mode) {
+  if (!useDesktopRelay()) return false;
+  const fallback = mode === 'review' || mode === 'discuss' ? 'read-only' : null;
+  return (agent.sandbox?.[mode] || codexConfigValue('sandbox_mode') || fallback) === 'read-only';
+}
+
+// SSH 服务会话里 Windows 的只读沙箱起不了命令（0xC0000142），只读任务转到同一用户已登录的桌面会话运行。
+function commandForSandbox(agent, mode) {
+  const command = codexCommand(agent);
+  if (mode !== 'read-only' || !useDesktopRelay()) return command;
+  const script = fileURLToPath(new URL('./codex-ssh-readonly.mjs', import.meta.url));
+  return { file: process.execPath, pre: [script, JSON.stringify(command)] };
 }
 
 const codexConfigFile = () => path.join(codexHome(), 'config.toml');
@@ -141,8 +173,8 @@ const SANDBOX_ERROR = /^(?:error:\s*)?(?:windows sandbox failed|helper_unknown_e
 const SANDBOX_MARK = 'foreman-sandbox-ok';
 
 // 用 codex sandbox 跑一条输出标记的命令，不调用模型。ok 为 null 表示这个版本的 Codex 没法这样探测。
-function probeSandbox(agent, mode, cwd, extra = []) {
-  const { file, pre } = codexCommand(agent);
+function probeSandbox(agent, mode, cwd, extra = [], relay = false) {
+  const { file, pre } = commandForSandbox(agent, relay ? mode : null);
   const ssh = windowsSsh();
   const command = ssh
     ? ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', 'Get-Location -ErrorAction Stop | Out-Null; Write-Output ' + SANDBOX_MARK]
@@ -162,15 +194,19 @@ function checkSandbox(agent, modes, cwd) {
   for (const mode of modes) {
     const value = agent.sandbox?.[mode] || configured || null;
     if (value === 'danger-full-access') continue;
-    const key = value || 'read-only';
+    const key = JSON.stringify([value || 'read-only', relayed(agent, mode)]);
     byMode.set(key, [...(byMode.get(key) || []), mode]);
   }
   if (!byMode.size) return null;
-  const checked = [...byMode].map(([mode, used_in]) => ({ mode, used_in, ...probeSandbox(agent, mode, cwd) }));
+  const checked = [...byMode].map(([key, used_in]) => {
+    const [mode, relay] = JSON.parse(key);
+    return { mode, used_in, ...probeSandbox(agent, mode, cwd, [], relay) };
+  });
   const windows = process.platform === 'win32' ? codexConfigValue('sandbox', 'windows') : null;
   // Windows 默认的 elevated 沙箱要先以管理员身份完成设置，坏了的时候 unelevated 往往还能用，顺带试一下。
   const unelevated = process.platform === 'win32' && windows !== 'unelevated' && checked.some((c) => c.ok === false)
-    ? probeSandbox(agent, checked.find((c) => c.ok === false).mode, cwd, ['-c', 'windows.sandbox="unelevated"']).ok : null;
+    ? probeSandbox(agent, checked.find((c) => c.ok === false).mode, cwd, ['-c', 'windows.sandbox="unelevated"'],
+      checked.find((c) => c.ok === false).used_in.some((m) => relayed(agent, m))).ok : null;
   return { checked, windows_sandbox: windows, unelevated_ok: unelevated };
 }
 
@@ -199,7 +235,7 @@ function runCodex({ agent, args, cwd, prompt, runDir, timeoutMin, stallMin, sess
   return new Promise((resolve) => {
     const sandbox = args.find((arg) => arg.startsWith('sandbox_mode="'));
     const enforced = sandbox ? sandbox === 'sandbox_mode="read-only"' : codexConfigValue('sandbox_mode') === 'read-only';
-    const { file, pre } = codexCommand(agent);
+    const { file, pre } = commandForSandbox(agent, args.includes('sandbox_mode="read-only"') ? 'read-only' : null);
     // 追加写：开工前 runner 已经记下了拍快照的事件，不能清掉
     const events = fs.createWriteStream(path.join(runDir, 'events.jsonl'), { flags: 'a' });
     const errLog = fs.createWriteStream(path.join(runDir, 'stderr.log'));
@@ -619,9 +655,11 @@ async function executeCodex(ctx) {
       '-C', cwd, '--output-schema', DISCUSS_SCHEMA, '-o', last, '-'];
     prompt = `${brief}${focusFiles(files)}\n\n${M.discussFooter(cwd, webSearch !== 'disabled')}\n`;
   } else if (mode === 'resume') {
-    const configured = addDirs.length ? codexWritableRoots() : [];
+    // 只读续接不会把额外目录合并进 Codex 的可写配置。
+    const addWritableRoots = addDirs.length && !codexOpts.includes('sandbox_mode="read-only"');
+    const configured = addWritableRoots ? codexWritableRoots() : [];
     if (configured === null) notice(M.codexWritableRootsUnread(codexConfigFile()));
-    const writable = addDirs.length && configured ? [...new Map([...configured, ...addDirs]
+    const writable = addWritableRoots && configured ? [...new Map([...configured, ...addDirs]
       .map((dir) => [pathKey(path.resolve(cwd, dir)), dir])).values()] : [];
     args = ['exec', 'resume', '--json', '--skip-git-repo-check', ...codexOpts,
       ...(writable.length ? ['-c', `sandbox_workspace_write.writable_roots=[${writable.map((dir) => JSON.stringify(dir)).join(',')}]`] : []),
