@@ -41,7 +41,7 @@ node "<脚本路径>" assets <template|cut|check|diff|layers|patch|trace|capture
 
 ## check
 检查环境能不能用：Node.js、Git，以及配置里的每个协作方，结果在 `agents.<代号>` 里。Codex、opencode、pi、CodeBuddy 和 API 协作方各会发一个很小的真实请求（几十个 token），agy 发一个要读一次文件的小请求（约 1–2 万输入 token，用 agy 的订阅额度；Windows 以外的系统第一次还要跑一次沙箱探针），按量付费的会产生一点费用；只想查某一个时用 `--agent`。
-- **Codex CLI**：能否启动、是否已登录；再按 Codex 自带的模型清单核对各格子配置的推理强度（不发请求），结果列在 `efforts` 里；按各类任务实际用的沙箱模式，用 `codex sandbox` 在沙箱里跑一条 echo（不调模型；通过 SSH 连到 Windows 时改为在项目目录里启动一次 PowerShell），结果列在 `sandbox` 里，`danger-full-access` 不进沙箱、不测。Windows 上沙箱起不来时，会顺带试 unelevated 沙箱，能用时写在 `fix` 里。这些都通过后，再用 `codex exec` 在只读沙箱里发一个很小的请求，确认模型真的调得通；认证失败（401）时 `auth_error` 为 `true`，`fix` 写明怎么查。环境变量里有 `CODEX_API_KEY`、而 Codex 是用 ChatGPT 账号登录的，结果另有 `api_key_note`（`codex exec` 会优先用这个 key）：原样转告用户，这不算检查不通过。
+- **Codex CLI**：能否启动、是否已登录；再按 Codex 自带的模型清单核对各格子配置的推理强度（不发请求），结果列在 `efforts` 里；按各类任务实际用的沙箱模式，用 `codex sandbox` 在沙箱里跑一条 echo（不调模型；通过 SSH 连到 Windows 时改为在项目目录里启动一次 PowerShell），结果列在 `sandbox` 里，`danger-full-access` 不进沙箱、不测。Windows 上沙箱起不来时，会顺带试 unelevated 沙箱，能用时写在 `fix` 里。这些都通过后，再用 `codex exec` 在只读沙箱里发一个很小的请求，确认模型真的调得通；认证失败（401）时 `auth_error` 为 `true`，`fix` 写明怎么查。环境变量里有 `CODEX_API_KEY`、而 Codex 是用 ChatGPT 账号登录的，结果另有 `api_key_note`（`codex exec` 会优先用这个 key）：原样转告用户，这不算检查不通过。通过 SSH 连到 Windows 时，只读沙箱在服务会话里起不来命令（0xC0000142）；运行 foreman 的环境里设了 `FOREMAN_WINDOWS_SSH_DESKTOP_RELAY=1`、且同一用户已在桌面登录时，只读的 Codex 任务和这项探测会经一次性计划任务放到那个桌面会话里跑。不设这个变量就不转发。
 - **API**：key 是否设置，并发一个很小的请求确认能连通。
 - **opencode**：能否启动、`opencode models` 里有没有这个模型，并发一个很小的请求确认能用；各格子给它配置了推理强度（variant）的，先按 opencode 的模型清单核对，清单里没有的直接判不通过，其余每个档位再各发一个小请求，结果列在 `variants` 里。
 - **pi**：能否启动、模型清单里有没有这个模型，并发一个很小的请求确认能用；推理强度只按清单核对（pi 遇到模型不支持的档位不报错，会悄悄换成最接近的一档，发请求试不出来），结果列在 `efforts` 里。
