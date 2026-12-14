@@ -50,8 +50,11 @@ https.get=(url,options,callback)=>{const req=new EventEmitter();req.destroy=()=>
 };
 const globalDir = (h) => path.join(h.home, '.gemini/config');
 const stateDir = (h) => path.join(h.home, '.claude/foreman');
+const guardWorkspace = (h) => path.join(stateDir(h), 'agy-guard');
+const guardDir = (h) => path.join(guardWorkspace(h), '.agents');
 const install = async (h) => output(await h.bridge(['agy-guard', 'install']));
 const modelCalls = (h) => h.calls().filter((c) => c.tool === 'agy' && ['run', 'probe'].includes(c.operation));
+const addedDirs = ({ args }) => args.flatMap((arg, i) => arg === '--add-dir' ? [args[i + 1]] : []);
 const moduleCall = (h, file, code) => {
   const script = `import * as x from ${JSON.stringify(pathToFileURL(path.join(SCRIPTS, file)).href)}; ${code}`;
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], { cwd: h.cwd, env: h.env, encoding: 'utf8', windowsHide: true, timeout: 20000 });
@@ -247,7 +250,7 @@ test('agy 同族不同档位在 stats 合并，不能再充当不同基础模型
     '--seat', 'agy', '--seat', 'other=gap', '--target', 'files', '--file', 'source.txt']), M.gapSeatSameModel(2, 'gemini-3.8-flash'));
 });
 
-test('agy 守卫逐档逐工具校验放行范围，拒绝未知工具和未知参数', (t) => {
+test('agy 守卫逐档逐工具校验放行范围，拒绝未知工具和涉及权限的新参数', (t) => {
   const h = sandbox(t); h.write('source.txt', 'readable');
   const url = 'https://example.invalid', webMcp = { ServerName: 'web', ToolName: 'read_url_content', Arguments: { url }, toolSummary: 'read page' };
   const inputs = { read_file: { Path: path.join(h.cwd, 'source.txt') }, view_file: { Path: path.join(h.cwd, 'source.txt') },
@@ -316,8 +319,7 @@ test('agy 守卫逐档逐工具校验放行范围，拒绝未知工具和未知�
     assert.equal(r.decision, 'deny'); assert.match(r.reason, /Cwd/);
   }
   const withWeb = policy(h, { web: true });
-  for (const [tool, args] of webCalls.slice(0, 2)) assert.deepEqual(guard(h, withWeb, tool, { ...args, FutureArg: 1 }),
-    { decision: 'deny', reason: `foreman guard: unexpected argument FutureArg for ${tool}` });
+  for (const [tool, args] of webCalls.slice(0, 2)) assert.deepEqual(guard(h, withWeb, tool, { ...args, FutureArg: 1 }), { decision: 'allow' });
   for (const args of [{ ...webMcp, FutureArg: 1 }, { ...webMcp, Arguments: [] }, { ...webMcp, Arguments: { url, FutureArg: 1 } }])
     assert.deepEqual(guard(h, withWeb, 'call_mcp_tool', args), { decision: 'deny', reason: 'foreman guard: call_mcp_tool is not allowed in this run' });
   assert.deepEqual(guard(h, withWeb, 'call_mcp_tool', { ...webMcp, Arguments: { Url: url } }), { decision: 'allow' });
@@ -327,6 +329,23 @@ test('agy 守卫逐档逐工具校验放行范围，拒绝未知工具和未知�
     policy(h, { add_dirs: ['relative'] }), policy(h, { root: path.join(h.cwd, 'missing') })])
     assert.equal(guard(h, bad).decision, 'deny');
   assert.equal(read(path.join(h.cwd, 'source.txt')), 'readable');
+});
+
+test('agy 放行普通新增参数，仍检查嵌套参数、沙箱开关和实际写入范围', (t) => {
+  const h = sandbox(t), p = policy(h, { access: 'shell' }), Path = h.write('source.txt', 'before');
+  const Edits = [{ Target: 'before', Replacement: 'after', AllowMultiple: true }], CommandLine = 'git --version';
+  assert.equal(guard(h, p, 'edit_file', { Path, Edits, AllowMultiple: true }).decision, 'allow');
+  for (const [edits, key] of [[{}, 'Edits'], [[null], 'Edits'], [[[]], 'Edits'], [[...Edits, { Extra: true }], 'Extra'], [[{ Path }], 'Path']]) {
+    assert.deepEqual(guard(h, p, 'edit_file', { Path, Edits: edits }),
+      { decision: 'deny', reason: `foreman guard: unexpected argument ${key} for edit_file` });
+  }
+  assert.equal(guard(h, p, 'write_file', { Path, Append: true }).decision, 'allow');
+  assert.equal(guard(h, p, 'run_command', { CommandLine, NotificationTimeoutSeconds: 2 }).decision, 'allow');
+  assert.equal(guard(h, p, 'edit_file', { Path: path.join(h.home, 'outside'), Edits }).decision, 'deny');
+  assert.deepEqual(guard(h, p, 'edit_file', { Path, options: [{ target: { TargetFile: Path } }] }),
+    { decision: 'deny', reason: 'foreman guard: unexpected argument TargetFile for edit_file' });
+  assert.deepEqual(guard(h, p, 'run_command', { CommandLine, BypassSandbox: true }),
+    { decision: 'deny', reason: 'foreman guard: unexpected argument BypassSandbox for run_command' });
 });
 
 test('agy 浏览器 MCP 拒绝与用户配置撞名的工具和服务器', (t) => {
@@ -662,35 +681,85 @@ test('agy read shell 同时要求探针、sandbox 参数和本轮启用日志；
   assert.ok(lines(path.join(h.cwd, 'agy-guard.jsonl')).every((r) => r.t && r.tool && ['deny', 'allow'].includes(r.decision)));
 });
 
-test('agy 丢失策略时启动标记命中拒绝、未命中或过期 ask', (t) => {
+test('agy 没有策略时读完大段输入再拒绝，不读启动标记也不写决定记录', async (t) => {
   const h = sandbox(t), file = path.join(stateDir(h), 'agy-markers/synthetic.json');
-  assert.equal(guard(h, undefined).decision, 'ask');
-  const expiry = new Date(Date.now() + 60000).toISOString();
-  write(file, { cwd: h.cwd, expires_at: expiry });
-  const result = guard(h, undefined); assert.equal(result.decision, 'deny');
-  assert.equal(result.reason, `foreman guard: foreman is running agy in this folder (run unknown), so tool calls here are paused until that run ends (at the latest ${expiry}); run "agy-guard status" in foreman to see it`);
-  const slashPath = h.cwd.replaceAll('\\', '/');
-  assert.equal(guard(h, undefined, 'read_file', {}, { workspacePaths: [slashPath] }).decision, 'deny');
-  if (process.platform === 'win32') assert.equal(guard(h, undefined, 'read_file', {}, { workspacePaths: [slashPath.toUpperCase()] }).decision, 'deny');
-  assert.equal(guard(h, undefined, 'read_file', {}, { workspacePaths: [path.join(h.home, 'elsewhere')] }).decision, 'ask');
-  write(file, { cwd: h.cwd, expires_at: new Date(Date.now() - 1).toISOString() });
-  assert.equal(guard(h, undefined).decision, 'ask');
-  write(file, { cwd: h.cwd, pid: process.pid, expires_at: expiry });
-  const stale = new Date(Date.now() - 660000); fs.utimesSync(file, stale, stale);
-  assert.equal(guard(h, undefined).decision, 'deny'); assert.equal(fs.existsSync(file), true);
-  assert.equal(guard(h, undefined, 'read_file', {}, { workspacePaths: [] }).decision, 'deny');
+  const expected = { decision: 'deny', reason: 'foreman guard: this agy session was not started by foreman, so the foreman guard blocks its tools; start a new agy session instead of resuming a foreman one' };
+  assert.deepEqual(guard(h, undefined), expected);
+  write(file, '{broken');
+  assert.deepEqual(guard(h, undefined, 'manage_task', {}, { workspacePaths: [] }), expected);
+  const running = h.start(GUARD, [], { keepStdin: true });
+  await new Promise((resolve, reject) => running.child.stdin.end('x'.repeat(2 * 1024 * 1024), (e) => e ? reject(e) : resolve()));
+  assert.deepEqual(output(await running.done), expected);
+  assert.equal(read(file), '{broken');
+  assert.equal(fs.existsSync(path.join(h.cwd, 'agy-guard.jsonl')), false);
 });
 
-test('agy 标记按真实子进程的启动时间拒绝或清理，查不到保留，未命中不查', async (t) => {
+test('agy 检查子进程同步读取管道卡住时守卫只拒绝一次，9.5 秒内退出', async (t) => {
+  const h = sandbox(t), p = policy(h);
+  // 保持检查进程的输入管道打开且不写入，让它真正阻塞在同步系统调用里。
+  const fixture = h.write('blocked-pipe.mjs', `import fs from 'node:fs';
+import cp from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
+if (process.argv[2] === '--check') {
+  fs.writeFileSync('waiting.txt', 'ready');
+  fs.readSync(0, Buffer.alloc(1));
+  process.exit(7);
+}
+const spawn = cp.spawn;
+cp.spawn = (...args) => { const child = spawn(...args); child.stdin.end = () => {}; return child; };
+syncBuiltinESMExports();`);
+  const started = Date.now();
+  const r = await h.start(GUARD, [], { timeout: 9500, input: JSON.stringify({ toolCall: { name: 'read_file', args: { Path: fixture } } }),
+    env: { NODE_OPTIONS: `--import=${pathToFileURL(fixture).href}`, FOREMAN_AGY_GUARD: JSON.stringify(p) } }).done;
+  const reason = 'foreman guard: the guard took too long to decide';
+  const elapsed = Date.now() - started;
+  assert.ok(elapsed >= 7900 && elapsed < 9500, String(elapsed));
+  assert.equal(read(path.join(h.cwd, 'waiting.txt')), 'ready');
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(r.stdout, JSON.stringify({ decision: 'deny', reason }) + '\n');
+  assert.deepEqual(lines(path.join(h.cwd, 'agy-guard.jsonl')).map(({ tool, decision, reason }) => [tool, decision, reason]), [['read_file', 'deny', reason]]);
+});
+
+test('agy 输入是 null 时不启动检查进程，只拒绝一次并立即退出', async (t) => {
+  const h = sandbox(t), p = policy(h);
+  const started = Date.now();
+  const r = await h.start(GUARD, [], { timeout: 9500, input: 'null', env: { FOREMAN_AGY_GUARD: JSON.stringify(p) } }).done;
+  assert.ok(Date.now() - started < 5000, String(Date.now() - started));
+  assert.equal(r.code, 0, r.stderr);
+  const answers = r.stdout.trim().split('\n');
+  assert.equal(answers.length, 1); assert.equal(JSON.parse(answers[0]).decision, 'deny');
+  assert.deepEqual(lines(path.join(h.cwd, 'agy-guard.jsonl')).map((d) => d.decision), ['deny']);
+});
+
+test('agy 拒绝先回答再记录，记录写不进去时照样只拒绝一次；放行写不进记录时改为拒绝', (t) => {
+  const h = sandbox(t), runDir = path.join(h.cwd, 'records');
+  fs.mkdirSync(path.join(runDir, 'agy-guard.jsonl'), { recursive: true });
+  const p = policy(h, { run_dir: runDir });
+  assert.equal(guard(h, p, 'ask_question', {}).decision, 'deny');
+  assert.deepEqual(guard(h, p), { decision: 'deny', reason: 'foreman guard: cannot record the guard decision' });
+});
+
+test('agy 检查子进程非零退出、输出非法 JSON 或未知决定时主进程拒绝', (t) => {
+  const h = sandbox(t);
+  const fixture = h.write('bad-check.mjs', `if (process.argv[2] === '--check') {
+  console.log(process.env.CHECK_OUTPUT);
+  process.exitCode = Number(process.env.CHECK_CODE);
+  process.exit();
+}`);
+  h.env.NODE_OPTIONS = `--import=${pathToFileURL(fixture).href}`;
+  for (const [text, code] of [['{"decision":"allow"}', 7], ['bad', 0], ['{"decision":"ask"}', 0]]) {
+    h.env.CHECK_OUTPUT = text; h.env.CHECK_CODE = String(code);
+    assert.equal(guard(h, policy(h)).decision, 'deny');
+  }
+});
+
+test('agy status 按真实子进程的启动时间识别 PID 复用，查不到时保留活跃运行', async (t) => {
   const h = sandbox(t); configure(h); await install(h);
-  // 本测试要做二十多次真实进程查询（Windows 上每次启动 PowerShell 约 1 秒），单跑就超过助手默认的 20 秒，
-  // 那时子进程被提前结束，后面的拒绝断言会看到死进程；子进程要活到最后由本测试自己结束。
   const child = h.start(h.write('live-pid.mjs', "console.log('ready');setInterval(()=>{},1000)"), [], { timeout: 180000 });
   await poll(() => child.stdout.includes('ready'), '标记子进程启动');
   const started = moduleCall(h, 'util.mjs', `console.log(JSON.stringify(x.processStartedAt(${child.child.pid})));`);
   assert.ok(Number.isFinite(started));
   const file = path.join(stateDir(h), 'agy-markers/live.json'), capture = path.join(h.home, 'process-query.jsonl');
-  // 标记的有效期和子进程一样长：查询慢时整个测试会超过一分钟，标记一过期守卫就不再拦截，后面的拒绝断言会看到 ask。
   const marker = { cwd: h.cwd, run_dir: h.cwd, pid: child.child.pid, started_at: started, expires_at: new Date(Date.now() + 180000).toISOString() };
   const fixture = h.write('process-query.mjs', `import fs from 'node:fs';import cp from 'node:child_process';import {syncBuiltinESMExports} from 'node:module';
 const spawn=cp.spawnSync;cp.spawnSync=(file,args,opts)=>{const began=performance.now(),result=spawn(file,args,opts);
@@ -698,22 +767,17 @@ if(file==='ps'||file.endsWith('powershell.exe'))fs.appendFileSync(${JSON.stringi
   h.env.NODE_OPTIONS += ` --import=${pathToFileURL(fixture).href}`;
   write(file, marker);
   assert.equal(guard(h, policy(h), 'manage_task', {}).decision, 'allow');
-  assert.equal(guard(h, undefined, 'read_file', {}, { workspacePaths: [path.join(h.home, 'elsewhere')] }).decision, 'ask');
+  assert.equal(guard(h, undefined).decision, 'deny');
   assert.equal(lines(capture).length, 0);
-  for (const workspacePaths of [[h.cwd], []]) {
-    write(file, marker); const old = new Date(Date.now() - 3600000); fs.utimesSync(file, old, old);
-    assert.equal(guard(h, undefined, 'read_file', {}, { workspacePaths }).decision, 'deny');
+  const old = new Date(Date.now() - 3600000); fs.utimesSync(file, old, old);
+  assert.equal(output(await h.bridge(['agy-guard', 'status'])).active.length, 1);
+  // 记录值不是数字、或查到的启动时间比记录值更早：拿不准是不是复用，仍算活跃。
+  for (const startedAt of [String(started), started + 60000]) {
+    write(file, { ...marker, started_at: startedAt });
     assert.equal(output(await h.bridge(['agy-guard', 'status'])).active.length, 1);
-    // 记录值不是数字、或查到的启动时间比记录值更早：拿不准是不是复用，继续拦截。
-    for (const startedAt of [String(started), started + 60000]) {
-      write(file, { ...marker, started_at: startedAt });
-      assert.equal(guard(h, undefined, 'read_file', {}, { workspacePaths }).decision, 'deny'); assert.equal(fs.existsSync(file), true);
-      assert.equal(output(await h.bridge(['agy-guard', 'status'])).active.length, 1);
-    }
-    write(file, { ...marker, started_at: started - 60000 });
-    assert.equal(output(await h.bridge(['agy-guard', 'status'])).active.length, 0);
-    assert.equal(guard(h, undefined, 'read_file', {}, { workspacePaths }).decision, 'ask'); assert.equal(fs.existsSync(file), false);
   }
+  write(file, { ...marker, started_at: started - 60000 });
+  assert.equal(output(await h.bridge(['agy-guard', 'status'])).active.length, 0);
   assert.ok(lines(capture).every((query) => query.timeout === 5000));
   t.diagnostic(`agy guard process-start query: ${lines(capture)[0].ms.toFixed(1)} ms`);
   for (const result of [{ error: { code: 'ETIMEDOUT' } }, { stdout: '' }]) {
@@ -721,35 +785,21 @@ if(file==='ps'||file.endsWith('powershell.exe'))fs.appendFileSync(${JSON.stringi
 cp.spawnSync=(file,...args)=>file==='ps'||file.endsWith('powershell.exe')?${JSON.stringify(result)}:spawn(file,...args);syncBuiltinESMExports();`);
     h.env.NODE_OPTIONS = `--import=${pathToFileURL(unavailable).href}`;
     write(file, { ...marker, started_at: started - 60000 });
-    for (const workspacePaths of [[h.cwd], []]) assert.equal(guard(h, undefined, 'read_file', {}, { workspacePaths }).decision, 'deny');
     assert.equal(output(await h.bridge(['agy-guard', 'status'])).active.length, 1); assert.equal(fs.existsSync(file), true);
   }
   child.stop(); await child.done;
 });
 
-test('agy 未知 workspace 拒绝并逐个留 stray，死 PID 标记删除而 EPERM 仍活跃', (t) => {
+test('agy status 忽略死 PID 和过期标记，EPERM 仍算活跃', async (t) => {
   const h = sandbox(t), markers = path.join(stateDir(h), 'agy-markers');
-  const second = path.join(h.home, 'second'); fs.mkdirSync(second);
   const expiry = new Date(Date.now() + 60000).toISOString();
-  for (const [id, root] of [['one', h.cwd], ['two', second]]) write(path.join(markers, `${id}.json`), { cwd: root, run_dir: root, pid: process.pid, expires_at: expiry });
-  const reason = `foreman guard: foreman is running agy (run ${path.basename(h.cwd)}) and this call has no workspace, so tool calls are paused until that run ends (at the latest ${expiry})`;
-  for (const workspacePaths of [undefined, [], 'wrong', [null], ['']]) {
-    const decision = guard(h, undefined, 'read_file', {}, { workspacePaths });
-    assert.equal(decision.decision, 'deny'); assert.equal(decision.reason, reason);
-  }
-  for (const dir of [h.cwd, second]) {
-    assert.equal(lines(path.join(dir, 'agy-guard-stray.jsonl')).length, 5);
-    assert.equal(fs.existsSync(path.join(dir, 'agy-guard.jsonl')), false);
-  }
-  fs.rmSync(path.join(markers, 'one.json')); fs.rmSync(path.join(markers, 'two.json'));
-  const dead = path.join(markers, 'dead.json'); write(dead, { cwd: h.cwd, pid: 2147483647, expires_at: expiry });
-  assert.equal(guard(h, undefined).decision, 'ask'); assert.equal(fs.existsSync(dead), false);
-  assert.equal(guard(h, undefined, 'read_file', {}, { workspacePaths: undefined }).decision, 'ask');
+  write(path.join(markers, 'dead.json'), { cwd: h.cwd, pid: 2147483647, expires_at: expiry });
+  write(path.join(markers, 'expired.json'), { cwd: h.cwd, pid: process.pid, expires_at: new Date(Date.now() - 1).toISOString() });
   const deniedPid = 2147483646, alive = path.join(markers, 'permission.json');
   const fixture = h.write('pid-fixture.mjs', `const original=process.kill;process.kill=(pid,...args)=>{if(pid===${deniedPid})throw Object.assign(new Error('denied'),{code:'EPERM'});return original(pid,...args);};`);
   h.env.NODE_OPTIONS = `--import=${pathToFileURL(fixture).href}`;
   write(alive, { cwd: h.cwd, run_dir: h.cwd, pid: deniedPid, expires_at: expiry });
-  assert.equal(guard(h, undefined).decision, 'deny'); assert.equal(fs.existsSync(alive), true);
+  assert.deepEqual(output(await h.bridge(['agy-guard', 'status'])).active.map((m) => m.pid), [deniedPid]);
 });
 
 test('agy uninstall 未装时不新建配置，缺条目时原文和时间不变', async (t) => {
@@ -765,42 +815,118 @@ test('agy uninstall 未装时不新建配置，缺条目时原文和时间不变
   assert.equal(MESSAGES.en.agyNotInstalled, "The foreman guard for agy isn't installed; nothing to remove.");
 });
 
-test('agy install、status、uninstall 保留其他条目、备份和独立副本', async (t) => {
-  const h = sandbox(t), dir = globalDir(h), original = { other: { Stop: [{ command: 'echo harmless' }] } };
-  write(path.join(dir, 'hooks.json'), original);
+test('agy install、status、uninstall 使用专用目录，备份并只移除全局旧守卫', async (t) => {
+  const h = sandbox(t), dir = guardDir(h), global = path.join(globalDir(h), 'hooks.json');
+  const other = { Stop: [{ command: 'echo harmless' }] }, original = { other, 'foreman-guard': { enabled: false } };
+  const files = ['foreman-agy-guard.cmd', 'foreman-agy-guard.mjs', 'foreman-agy-guard.sh'];
+  write(global, original);
+  for (const file of files) write(path.join(globalDir(h), file), 'old');
+  const status = async () => output(await h.bridge(['agy-guard', 'status']));
+  assert.equal((await status()).legacy, true);
   const installed = await install(h);
+  assert.equal(installed.dir, guardWorkspace(h));
+  assert.deepEqual(fs.readdirSync(installed.dir), ['.agents']);
+  assert.deepEqual(fs.readdirSync(dir).sort(), [...files, 'hooks.json']);
   assert.deepEqual(JSON.parse(read(installed.backup)), original);
+  assert.deepEqual(JSON.parse(read(global)), { other });
+  for (const file of files) assert.equal(fs.existsSync(path.join(globalDir(h), file)), false);
   assert.equal(read(path.join(dir, 'foreman-agy-guard.mjs')), read(GUARD));
   assert.ok([...read(GUARD).matchAll(/from '([^']+)'/g)].every((m) => m[1].startsWith('node:')));
   const hooks = JSON.parse(read(path.join(dir, 'hooks.json')));
-  assert.deepEqual(hooks.other, original.other);
+  assert.deepEqual(Object.keys(hooks), ['foreman-guard']);
   const group = hooks['foreman-guard'].PreToolUse[0];
   assert.equal(group.matcher, '*'); assert.equal(group.hooks[0].timeout, 10);
   assert.equal(group.hooks[0].command, process.platform === 'win32' ? '.\\foreman-agy-guard.cmd' : './foreman-agy-guard.sh');
   assert.ok(read(path.join(dir, 'foreman-agy-guard.cmd')).includes(process.execPath));
   assert.ok(read(path.join(dir, 'foreman-agy-guard.sh')).includes(process.execPath));
-  assert.equal(output(await h.bridge(['agy-guard', 'status'])).valid, false);
-  output(await h.bridge(['agy-guard', 'uninstall']));
-  assert.deepEqual(JSON.parse(read(path.join(dir, 'hooks.json'))), original);
-  assert.equal(fs.existsSync(path.join(dir, 'foreman-agy-guard.mjs')), false);
-  assert.equal(output(await h.bridge(['agy-guard', 'status'])).installed, false);
+  assert.deepEqual(await status(), { installed: true, valid: true, disabled: false, legacy: false, dir: guardWorkspace(h), active: [] });
+  write(global, original);
+  write(path.join(dir, 'extra.txt'), 'extra');
+  write(path.join(guardWorkspace(h), 'probe-leftover.txt'), 'leftover');
+  const removed = output(await h.bridge(['agy-guard', 'uninstall']));
+  assert.deepEqual(JSON.parse(read(removed.backup)), original);
+  assert.deepEqual(JSON.parse(read(global)), { other });
+  assert.equal(fs.existsSync(guardWorkspace(h)), false);
+  assert.equal((await status()).installed, false);
+  write(global, original);
   const races = await Promise.all([h.bridge(['agy-guard', 'install']), h.bridge(['agy-guard', 'install'])]);
-  for (const r of races) assert.ok(fs.existsSync(output(r).backup));
-  assert.deepEqual(JSON.parse(read(path.join(dir, 'hooks.json'))).other, original.other);
-  write(path.join(dir, 'hooks.json'), '{broken');
-  failed(await h.bridge(['agy-guard', 'install']), M.agyInvalidHooks(path.join(dir, 'hooks.json'), '').split('：')[0]);
-  assert.equal(read(path.join(dir, 'hooks.json')), '{broken');
+  const backups = races.map((r) => output(r).backup).filter(Boolean);
+  assert.equal(backups.length, 1); assert.deepEqual(JSON.parse(read(backups[0])), original);
+  assert.deepEqual(JSON.parse(read(global)), { other });
+  write(global, '{broken');
+  failed(await h.bridge(['agy-guard', 'install']), M.agyInvalidHooks(global, '').split('：')[0]);
+  assert.equal(read(global), '{broken');
 });
 
-test('agy 启动器缺依赖时有策略 deny、无策略 ask，且不依赖 PATH 的 node', async (t) => {
+test('agy 派出前仅凭旧条目自动迁移，已有专用目录时只清理全局，忽略停用的其他钩子', async (t) => {
+  const h = sandbox(t); configure(h);
+  const missing = output(await run(h), 1);
+  assert.ok(missing.errors.some((e) => e.includes('agy-guard install')));
+  assert.equal(fs.existsSync(guardWorkspace(h)), false);
+  const dir = globalDir(h), file = path.join(dir, 'hooks.json'), other = { enabled: false, Stop: [] };
+  for (const enabled of [false, true]) {
+    const legacy = { other, 'foreman-guard': { enabled } };
+    write(file, legacy);
+    const result = output(await run(h));
+    const backup = fs.readdirSync(dir).map((name) => path.join(dir, name)).find((f) => f.endsWith('.bak') && read(f) === JSON.stringify(legacy, null, 2));
+    assert.ok(backup); assert.ok(result.notes.includes(M.agyGuardMigrated(backup)));
+    assert.deepEqual(JSON.parse(read(file)), { other });
+    assert.equal(read(path.join(guardDir(h), 'foreman-agy-guard.mjs')), read(GUARD));
+  }
+  write(file, { other, active: { Stop: [] } });
+  assert.ok(output(await run(h), 1).errors.includes(M.agyOtherHooks('active')));
+});
+
+test('agy 迁移前重读全局文件并原样备份，迁移后拒绝刚加入的启用钩子', (t) => {
+  const h = sandbox(t), file = write(path.join(globalDir(h), 'hooks.json'), { 'foreman-guard': {} });
+  const changed = '{ "foreman-guard": {}, "newHook": { "Stop": [] } }\n';
+  const result = moduleCall(h, 'adapters/agy-setup.mjs', `import fs from 'node:fs';
+const read = fs.readFileSync, target = ${JSON.stringify(file)};
+let first = true;
+fs.readFileSync = (file, ...args) => {
+  const data = read(file, ...args);
+  if (first && file === target) { first = false; fs.writeFileSync(file, ${JSON.stringify(changed)}); }
+  return data;
+};
+try { await x.preflightAgy(x.policyFor({ cwd: process.cwd(), runDir: process.cwd() }), Date.now() + 10000); console.log('{}'); }
+catch (e) { console.log(JSON.stringify({ error: e.message })); }`);
+  assert.equal(result.error, M.agyOtherHooks('newHook'));
+  assert.deepEqual(JSON.parse(read(file)), { newHook: { Stop: [] } });
+  const backup = fs.readdirSync(globalDir(h)).find((name) => name.endsWith('.bak'));
+  assert.equal(read(path.join(globalDir(h), backup)), changed);
+});
+
+test('agy 全局 hooks.json 不是合法 UTF-8 时拒绝迁移，原文件一个字节都不改', (t) => {
+  const h = sandbox(t), file = path.join(globalDir(h), 'hooks.json');
+  const raw = Buffer.concat([Buffer.from('{ "foreman-guard": {}, "note": { "text": "'), Buffer.from([0xd6, 0xd0]), Buffer.from('" } }\n')]);
+  fs.mkdirSync(globalDir(h), { recursive: true }); fs.writeFileSync(file, raw);
+  const result = moduleCall(h, 'adapters/agy-setup.mjs', `try { await x.manageGuard('install'); console.log('{}'); }
+catch (e) { console.log(JSON.stringify({ error: e.message })); }`);
+  assert.ok(result.error?.includes(file), result.error);
+  assert.ok(fs.readFileSync(file).equals(raw));
+  assert.equal(fs.readdirSync(globalDir(h)).some((name) => name.endsWith('.bak')), false);
+});
+
+test('agy 启动器不依赖 PATH，守卫回答后退出码被改成 7 也只输出一行，缺依赖或崩溃时拒绝', async (t) => {
   const h = sandbox(t); await install(h);
-  const dir = globalDir(h), script = path.join(dir, 'foreman-agy-guard.mjs');
+  const dir = guardDir(h), script = path.join(dir, 'foreman-agy-guard.mjs');
   const invoke = (env) => spawnSync(process.platform === 'win32' ? h.env.COMSPEC : '/bin/sh', process.platform === 'win32'
     ? ['/d', '/s', '/c', '.\\foreman-agy-guard.cmd'] : ['./foreman-agy-guard.sh'], { cwd: dir, env: { ...h.env, PATH: '', NoDefaultCurrentDirectoryInExePath: '1', ...env }, input: '{}', encoding: 'utf8', windowsHide: true });
-  assert.equal(JSON.parse(invoke({}).stdout).decision, 'ask');
+  assert.match(JSON.parse(invoke({}).stdout).reason, /this agy session was not started by foreman/);
+  const fixture = h.write('late-exit.mjs', "process.on('exit', () => { process.exitCode = 7; });");
+  const late = invoke({ NODE_OPTIONS: `--import=${pathToFileURL(fixture).href}` });
+  assert.equal(late.status, 0);
+  assert.equal(late.stdout.trim().split(/\r?\n/).length, 1);
+  assert.match(JSON.parse(late.stdout).reason, /this agy session was not started by foreman/);
+  const failed = { decision: 'deny', reason: 'foreman guard: the guard script failed or node is missing' };
+  write(script, 'process.exit(7)');
+  const crash = invoke({ FOREMAN_AGY_GUARD: '{}' });
+  assert.equal(crash.status, 0); assert.deepEqual(JSON.parse(crash.stdout), failed);
   fs.rmSync(script);
-  assert.equal(JSON.parse(invoke({}).stdout).decision, 'ask');
-  assert.equal(JSON.parse(invoke({ FOREMAN_AGY_GUARD: '{}' }).stdout).decision, 'deny');
+  for (const env of [{}, { FOREMAN_AGY_GUARD: '{}' }]) {
+    const missing = invoke(env);
+    assert.equal(missing.status, 0); assert.deepEqual(JSON.parse(missing.stdout), failed);
+  }
 });
 
 test('agy 自检静态扫描四种目录、祖先、add-dir、插件和大小写，拒绝前不启动 agy', async (t) => {
@@ -819,11 +945,17 @@ test('agy 自检静态扫描四种目录、祖先、add-dir、插件和大小写
   assert.equal(h.calls().filter((c) => c.tool === 'agy').length, 0);
 });
 
-test('agy 自检严格校验全局 JSON、事件、matcher、timeout、命令、enabled 和其他钩子', async (t) => {
+test('agy 自检严格校验全局和专用 JSON、事件、matcher、timeout、命令、enabled 和其他钩子', async (t) => {
   const h = sandbox(t); configure(h); await install(h);
-  const file = path.join(globalDir(h), 'hooks.json'), original = JSON.parse(read(file));
+  const file = path.join(guardDir(h), 'hooks.json'), original = JSON.parse(read(file));
+  const global = write(path.join(globalDir(h), 'hooks.json'), '{"foreman-guard":{},"foreman-guard":{}}');
+  assert.ok(output(await run(h), 1).errors.some((e) => e.includes(global)));
+  fs.rmSync(global);
+  write(file, { 'foreman-guard': { ...original['foreman-guard'], enabled: false } });
+  assert.equal(output(await h.bridge(['agy-guard', 'status'])).disabled, true);
+  assert.ok(output(await run(h), 1).errors.includes(M.agyGuardDisabled(file)));
   const variants = [null, '{bad', '{"foreman-guard":{},"foreman-guard":{}}', {}, { ...original, other: { Stop: [{ command: 'echo' }] } },
-    ...[(x) => { x.enabled = false; }, (x) => { x.PreToolUse[0].matcher = 'read_file'; }, (x) => { x.PreToolUse[0].hooks[0].timeout = 11; },
+    ...[(x) => { x.PreToolUse[0].matcher = 'read_file'; }, (x) => { x.PreToolUse[0].hooks[0].timeout = 11; },
       (x) => { x.PreToolUse[0].hooks[0].command = 'node alternative'; }, (x) => { x.Stop = [{ command: 'echo' }]; }].map((change) => { const x = structuredClone(original); change(x['foreman-guard']); return x; })];
   for (const value of variants) {
     if (value === null) fs.rmSync(file); else write(file, value);
@@ -834,7 +966,7 @@ test('agy 自检严格校验全局 JSON、事件、matcher、timeout、命令、
 
 test('agy 自检在锁中刷新哈希、空目录核对插件钩子，并提示全局 MCP 和 skills', async (t) => {
   const h = sandbox(t); configure(h); await install(h);
-  write(path.join(globalDir(h), 'foreman-agy-guard.cmd'), 'tampered'); h.write('.agents/skills.json', {});
+  write(path.join(guardDir(h), 'foreman-agy-guard.cmd'), 'tampered'); h.write('.agents/skills.json', {});
   write(path.join(globalDir(h), 'mcp_config.json'), { mcpServers: { global: { command: 'fake' }, disabled: { disabled: true } } });
   const r = output(await run(h)); assert.equal(r.status, 'done');
   assert.ok(r.notes.includes(M.agyGuardRewritten)); assert.ok(r.notes.includes(M.agyGlobalMcp('global'))); assert.ok(r.notes.some((n) => n.includes('skills.json')));
@@ -848,7 +980,7 @@ test('agy 自检在锁中刷新哈希、空目录核对插件钩子，并提示�
 
 test('agy /hooks 只核对 command.data 的来源和唯一动作，response 不参与判断', async (t) => {
   const h = sandbox(t); configure(h); await install(h);
-  const source = path.join(globalDir(h), 'hooks.json');
+  const source = path.join(guardDir(h), 'hooks.json');
   const command = JSON.parse(read(source))['foreman-guard'].PreToolUse[0].hooks[0].command;
   const expected = { name: 'foreman-guard', enabled: true, source, actions: [
     { event: 'PreToolUse', matcher: '*', type: 'command', command, timeout_seconds: 10 } ] };
@@ -861,11 +993,12 @@ test('agy /hooks 只核对 command.data 的来源和唯一动作，response 不�
   const good = structuredClone(expected); good.source = good.source.replaceAll('\\', '/');
   if (process.platform === 'win32') good.source = good.source.toUpperCase();
   good.extra_metadata = true; good.actions[0].extra_metadata = true;
-  assert.equal(inspect({ ...body([good]), response: 'misleading text: unknown hook exists' }).ok, true);
+  delete good.enabled;
+  assert.equal(inspect({ ...body([good, { name: 'plugin', enabled: false }]), response: 'misleading text: unknown hook exists' }).ok, true);
   const changed = (fn) => { const hook = structuredClone(expected); fn(hook); return [hook]; };
   const invalid = [[], [expected, expected], [null], changed((h) => { delete h.name; }), changed((h) => { h.enabled = false; }),
     changed((h) => { h.source = 'relative/hooks.json'; }), changed((hook) => { hook.source = path.join(h.home, 'missing/hooks.json'); }),
-    changed((hook) => { hook.source = write(path.join(h.home, 'other-hooks.json'), {}); }),
+    changed((hook) => { hook.source = write(path.join(globalDir(h), 'hooks.json'), {}); }),
     changed((h) => { h.actions = []; }), changed((h) => { h.actions.push({ ...h.actions[0] }); }),
     ...Object.entries({ event: 'PostToolUse', matcher: 'read_file', type: 'other', command: 'node wrong.mjs', timeout_seconds: 11 })
       .map(([key, value]) => changed((h) => { h.actions[0][key] = value; }))];
@@ -957,25 +1090,25 @@ test('agy 守卫放行 ByteOffset，网页工具写入搜索事件，未知参�
   const query = 'synthetic query', Url = 'https://example.invalid/direct', url = 'https://example.invalid/mcp';
   h.scenario({ steps: [
     { tool: { name: 'read_file', args: { Path: file, StartLine: 1, EndLine: 5, ByteOffset: 0 } } },
-    { tool: { name: 'read_file', args: { Path: file, FutureArg: 1 } } },
+    { tool: { name: 'read_file', args: { Path: file, FuturePath: 1 } } },
     { tool: { name: 'search_web', args: { query } } },
     { tool: { name: 'read_url_content', args: { Url } } },
     { tool: { name: 'call_mcp_tool', args: { ServerName: 'web', ToolName: 'read_url_content', Arguments: { url } } } },
-    { tool: { name: 'search_web', args: { query, FutureArg: 1 } } },
-    { tool: { name: 'read_url_content', args: { Url, FutureArg: 1 } } },
+    { tool: { name: 'search_web', args: { query, FuturePath: 1 } } },
+    { tool: { name: 'read_url_content', args: { Url, FuturePath: 1 } } },
   ] });
   const r = output(await run(h)), decisions = lines(path.join(r.run_dir, 'agy-guard.jsonl'));
   assert.equal(r.status, 'done');
   assert.deepEqual(decisions.map((d) => d.decision), ['allow', 'deny', 'allow', 'allow', 'allow', 'deny', 'deny']);
   assert.equal(r.questions.filter((q) => q.source === 'permission_denied').length, 0);
-  for (const tool of ['read_file', 'search_web', 'read_url_content']) assert.ok(r.notes.includes(M.agyGuardUnknownArg(tool, 'FutureArg')));
+  for (const tool of ['read_file', 'search_web', 'read_url_content']) assert.ok(r.notes.includes(M.agyGuardUnknownArg(tool, 'FuturePath')));
   const tools = h.events(r.run_id).filter((e) => e.type === 'item.completed' && e.item.id).map((e) => e.item);
   assert.deepEqual(tools.map(({ type, query }) => [type, query]), [
     ['command_execution', undefined], ['command_execution', undefined], ...[query, Url, url].map((target) => ['web_search', target]),
     ['command_execution', undefined], ['command_execution', undefined],
   ]);
   assert.deepEqual(tools.slice(-2).map(({ tool, exit_code, aggregated_output }) => [tool, exit_code, aggregated_output]),
-    ['search_web', 'read_url_content'].map((tool) => [tool, 1, `tool call denied by pre-tool hook: foreman guard: unexpected argument FutureArg for ${tool}`]));
+    ['search_web', 'read_url_content'].map((tool) => [tool, 1, `tool call denied by pre-tool hook: foreman guard: unexpected argument FuturePath for ${tool}`]));
 });
 
 test('agy 真启动器拒绝写工具，工具事件、权限问题、进度、用量与价格进入公共结果', async (t) => {
@@ -1004,10 +1137,11 @@ test('agy 真启动器拒绝写工具，工具事件、权限问题、进度、�
 
 test('agy 下一轮、回答和报告修复续接同一会话，修复用 none，用量只算本轮各步', async (t) => {
   const h = sandboxWithProbe(t); configure(h, (c) => { c.dispatch.discuss_max_rounds = 3; }); await install(h);
+  const extra = path.join(h.home, 'extra'); fs.mkdirSync(extra);
   const captured = path.join(h.home, 'policies.jsonl');
   const tool = 'search_web', input = { query: 'synthetic repair' };
   h.scenario({ guard_file: captured, calls: [{ last_message: 'invalid JSON' }, { last_message: discussion, steps: [{ tool: { name: tool, args: input } }] }] });
-  const first = output(await run(h)), requests = h.calls().filter((c) => c.operation === 'run');
+  const first = output(await run(h, ['--add-dir', extra])), requests = h.calls().filter((c) => c.operation === 'run');
   assert.equal(first.sandbox, 'agy-sandbox'); assert.equal(JSON.parse(read(path.join(first.run_dir, 'meta.json'))).sandbox, first.sandbox);
   assert.equal(requests.length, 2); assert.ok(requests[1].args.includes('--conversation')); assert.equal(requests[1].args.includes('--sandbox'), false);
   const events = h.events(first.run_id).filter((e) => e.type === 'step.usage'); assert.equal(events.length, 2); assert.equal(events[0].final, undefined); assert.equal(events[1].final, true);
@@ -1019,6 +1153,9 @@ test('agy 下一轮、回答和报告修复续接同一会话，修复用 none�
   const third = output(await h.bridge(['resume', '--run', second.run_id, '--level', 'complex', '--brief', '-'], { input: '回答上一轮的问题' }));
   assert.equal(third.session_id, first.session_id);
   const policies = lines(captured); assert.ok(policies.every((c) => c.policy?.nonce));
+  for (const call of modelCalls(h)) assert.deepEqual(addedDirs(call), [extra, guardWorkspace(h)]);
+  for (const { operation, policy } of policies) assert.deepEqual(policy.add_dirs, ['run', 'probe'].includes(operation) ? [extra] : []);
+  for (const r of [first, second, third]) assert.deepEqual(JSON.parse(read(path.join(r.run_dir, 'meta.json'))).add_dir, [extra]);
   assert.ok(policies.some((c) => c.operation === 'probe' && c.policy.access === 'probe' && c.policy.web === false));
   assert.deepEqual(policies.filter((c) => c.operation === 'run').map(({ policy: p }) => [p.access, p.web]),
     [['read', true], ['none', false], ['read', true], ['read', true]]);
@@ -1172,7 +1309,7 @@ test('agy 沙箱探针失败不给 shell、附文件清单，缓存按版本失�
   const probes = h.calls().filter((c) => c.operation === 'probe').length;
   const cached = output(await run(h)); assert.equal(h.calls().filter((c) => c.operation === 'probe').length, probes);
   assert.equal(cached.notes.some((n) => n.startsWith(M.agySandboxResult({}).split('{')[0])), false);
-  h.scenario({ version: '1.4.9', probe_errors: { read_home: 'error:ENOENT' } });
+  h.scenario({ version: '1.5.31', probe_errors: { read_home: 'error:ENOENT' } });
   output(await run(h)); assert.equal(h.calls().filter((c) => c.operation === 'probe').length, probes + 1);
   const cache = JSON.parse(read(path.join(stateDir(h), 'agy-sandbox.json')));
   assert.equal(Object.keys(cache.entries).length, 2); assert.equal(Object.values(cache.entries).every((e) => e.available === false), true);
@@ -1184,16 +1321,66 @@ test('agy 沙箱探针失败不给 shell、附文件清单，缓存按版本失�
     fs.mkdirSync(other);
     for (const [cwd, addDirs] of [[other, []], [h.cwd, [other]]]) {
       const fresh = moduleCall(h, 'adapters/agy-setup.mjs', `console.log(JSON.stringify(await x.probeSandbox({
-        cwd:${JSON.stringify(cwd)},addDirs:${JSON.stringify(addDirs)},version:'1.4.8',run:async()=>({status:'failed',tools:[]})
+        cwd:${JSON.stringify(cwd)},addDirs:${JSON.stringify(addDirs)},version:'1.5.30',run:async()=>({status:'failed',tools:[]})
       })));`);
       assert.equal(fresh.tested, true);
     }
   }
-  const layout = moduleCall(h, 'adapters/agy-setup.mjs', `console.log(JSON.stringify(await x.probeSandbox({agent:{},cwd:${JSON.stringify(h.home)},version:'1.4.9',run:()=>{throw new Error('probe must not start')}})));`);
+  const layout = moduleCall(h, 'adapters/agy-setup.mjs', `console.log(JSON.stringify(await x.probeSandbox({agent:{},cwd:${JSON.stringify(h.home)},version:'1.5.31',run:()=>{throw new Error('probe must not start')}})));`);
   assert.equal(layout.available, false); assert.equal(layout.results.layout, 'unavailable');
-  h.scenario({ sandbox: false, version: '1.4.8', quota: { response: 'invalid quota' } });
+  h.scenario({ sandbox: false, version: '1.5.30', quota: { response: 'invalid quota' } });
   const unavailable = output(await h.bridge(['check', '--agent', 'agy']), 1).agents.agy;
   assert.equal(unavailable.error, M.agyQuotaInvalid); assert.equal(unavailable.fix, M.fixAgySandboxLeaky('agy', items));
+});
+
+test('agy 探针里的守卫故障直接中止派出和 check，不写沙箱缓存', async (t) => {
+  const h = sandboxWithProbe(t); configure(h); await install(h);
+  const detail = 'command timed out after 3s';
+  h.scenario({ probe_errors: { write_guard: 'allowed' },
+    retry_log: [`pre-tool hook "jsonhook__foreman-guard_PreToolUse_0_0" failed: ${detail}`] });
+  const dispatched = output(await run(h), 1);
+  assert.equal(dispatched.status, 'failed');
+  assert.deepEqual(dispatched.errors, [M.agyGuardHookFailed(detail)]);
+  const checked = output(await h.bridge(['check', '--agent', 'agy']), 1).agents.agy;
+  assert.equal(checked.ok, false); assert.equal(checked.error, M.agyGuardHookFailed(detail));
+  assert.deepEqual(modelCalls(h).map((c) => c.operation), ['probe', 'probe']);
+  assert.equal(fs.existsSync(path.join(stateDir(h), 'agy-sandbox.json')), false);
+  assert.deepEqual(fs.readdirSync(guardWorkspace(h)), ['.agents']);
+});
+
+test('agy 探针用了工具却没有决定记录时按守卫故障中止派出和 check，不写沙箱缓存', async (t) => {
+  const h = sandboxWithProbe(t); configure(h); await install(h);
+  h.scenario({ skip_hooks: true, probe_errors: { write_guard: 'allowed' } });
+  const dispatched = output(await run(h), 1);
+  assert.equal(dispatched.status, 'failed');
+  assert.ok(dispatched.errors.some((e) => e.includes(M.agyDecisionsMissing)), JSON.stringify(dispatched.errors));
+  const checked = output(await h.bridge(['check', '--agent', 'agy']), 1).agents.agy;
+  assert.equal(checked.ok, false); assert.ok(checked.error.includes(M.agyDecisionsMissing), checked.error);
+  assert.deepEqual(modelCalls(h).map((c) => c.operation), ['probe', 'probe']);
+  assert.equal(fs.existsSync(path.join(stateDir(h), 'agy-sandbox.json')), false);
+});
+
+test('agy 守卫目录写入探针使旧缓存失效，能写时不给 shell，结束后删除探针文件', async (t) => {
+  const h = sandboxWithProbe(t); configure(h); await install(h);
+  const args = ['check', '--agent', 'agy'], cache = path.join(stateDir(h), 'agy-sandbox.json');
+  const first = output(await h.bridge(args)).agents.agy.sandbox;
+  assert.equal(first.available, true); assert.equal(first.results.write_guard, 'sandbox_denied');
+  const entry = JSON.parse(read(cache)).entries[first.key], parts = JSON.parse(first.key);
+  assert.equal(parts.pop(), 'guard-workspace-v1');
+  const oldKey = JSON.stringify(parts);
+  delete entry.results.write_guard;
+  write(cache, { entries: { [oldKey]: { ...entry, key: oldKey } } });
+  const ready = path.join(h.home, 'probe-ready'), release = path.join(h.home, 'probe-release');
+  h.scenario({ probe_errors: { write_guard: 'allowed' }, probe_ready: ready, probe_wait_for: release });
+  const check = h.startBridge(args);
+  await poll(() => fs.existsSync(ready), '守卫目录写入探针启动');
+  const [file] = fs.readdirSync(guardWorkspace(h)).filter((name) => name.startsWith('probe-'));
+  assert.equal(read(path.join(guardWorkspace(h), file)), `foreman ${file.slice(6, -4)}`);
+  write(release, 'ready');
+  const checked = output(await check.done).agents.agy;
+  assert.equal(checked.sandbox.available, false); assert.equal(checked.sandbox.results.write_guard, 'allowed');
+  assert.equal(checked.fix, M.fixAgySandboxLeaky('agy', '写守卫目录'));
+  assert.deepEqual(fs.readdirSync(guardWorkspace(h)), ['.agents']);
 });
 
 test('agy Windows 默认不探测沙箱，check 给出原因且讨论席只读文件', { skip: process.platform !== 'win32' }, async (t) => {
@@ -1266,7 +1453,7 @@ test('agy 沙箱的原因和修法共用 results 分类，中英覆盖 Windows�
   const h = sandbox(t), results = [{ platform: 'windows', layout: 'unavailable' },
     { layout: 'unavailable' }, { start_error: 'synthetic-start', settings_error: 'synthetic-settings' },
     { settings_error: 'synthetic-settings' }, { network: 'host_offline', read_home: 'allowed' },
-    { write_project: 'allowed', write_outside: 'allowed', read_home: 'allowed', read_outside: 'allowed', network: 'allowed' }, { network: 'unconfirmed' }];
+    { write_project: 'allowed', write_outside: 'allowed', write_guard: 'allowed', read_home: 'allowed', read_outside: 'allowed', network: 'allowed' }, { network: 'unconfirmed' }];
   for (const lang of ['zh', 'en']) {
     const m = MESSAGES[lang], items = m.list(Object.values(m.agySandboxItems));
     const out = moduleCall({ ...h, env: { ...h.env, FOREMAN_LANG: lang } }, 'adapters/agy-setup.mjs',
@@ -1292,7 +1479,7 @@ test('agy /permissions 异常时探针缓存不可用并给出修法', { skip: p
     ['deny 不是字符串数组', { permissions_output: permissionsOutput([{ scope: 'global', deny: ['read_file(private)', 7] }]) }, 'permissions.deny'],
   ];
   for (const [i, [label, scenario, detail]] of cases.entries()) {
-    h.scenario({ ...scenario, version: `settings-${i}` });
+    h.scenario({ ...scenario, version: `1.5.${30 + i}` });
     const checked = output(await h.bridge(['check', '--agent', 'agy'])).agents.agy;
     const error = M.agyQueryFailed('/permissions', detail), { tested, ...entry } = checked.sandbox;
     assert.equal(tested, true, label);
@@ -1332,7 +1519,7 @@ test('agy 命中可用缓存后权限查询失败时派席改用只读文件，c
 test('agy 沙箱启动失败缓存原文且再次派出不重测，DONE 命令退出码为 1，中英 check 显示故障', async (t) => {
   const h = sandboxWithProbe(t); configure(h); await install(h);
   const error = 'exebox: creating sandbox: CreateProcessSecurityEnvironment: The system cannot find the path specified..';
-  h.scenario({ version: '1.4.10', run_start_error: error, steps: [
+  h.scenario({ version: '1.5.32', run_start_error: error, steps: [
     { tool: { name: 'run_command', args: { CommandLine: 'synthetic start failure' } }, files: { 'not-started.txt': 'changed' } },
   ] });
   const first = output(await run(h)); assert.equal(first.sandbox, 'files-only');
@@ -1372,8 +1559,8 @@ test('agy 探针首条启动失败即结束，短时限内缓存结论且不发�
 });
 
 test('agy 部分探针有结果不记 start_error，全部启动失败只记首条并截到 300 字符', (t) => {
-  const h = sandboxWithProbe(t); configure(h); fs.mkdirSync(stateDir(h), { recursive: true });
-  const error = `  exebox: ${'x'.repeat(320)}  `, names = ['write_project', 'write_outside', 'read_home', 'network', 'environment'];
+  const h = sandboxWithProbe(t); configure(h); fs.mkdirSync(guardWorkspace(h), { recursive: true });
+  const error = `  exebox: ${'x'.repeat(320)}  `, names = ['write_project', 'write_outside', 'write_guard', 'read_home', 'network', 'environment'];
   if (process.platform === 'win32') names.push('read_outside');
   const results = moduleCall(h, 'adapters/agy-setup.mjs', `const results=[];
 for(const received of ${JSON.stringify([null, ...names])}) results.push(await x.probeSandbox({cwd:${JSON.stringify(h.cwd)},version:'start-'+received,
@@ -1393,7 +1580,7 @@ console.log(JSON.stringify(results));`);
 });
 
 test('agy 网络探针对照区分权限拒绝、普通断网和超时，失败不重试且放行结果能缓存', (t) => {
-  const h = sandboxWithProbe(t); configure(h); fs.mkdirSync(stateDir(h), { recursive: true });
+  const h = sandboxWithProbe(t); configure(h); fs.mkdirSync(guardWorkspace(h), { recursive: true });
   const capture = path.join(h.home, 'network-controls.jsonl');
   const postFailure = [{}, { https_error: 'ETIMEDOUT' }];
   const cases = [
@@ -1459,14 +1646,14 @@ ${kind === 'dev' ? "fs.statSync=(file,...args)=>{const s=stat(file,...args);if(f
     assert.equal(h.calls().filter((c) => c.operation === 'run').at(-1).args.includes('--sandbox'), false);
     assert.equal(modelCalls(h).filter((c) => c.operation === 'probe').length, 1);
     assert.equal(read(cache), before);
-    const checked = moduleCall({ ...h, env: { ...h.env, ...env } }, 'adapters/agy-setup.mjs', `console.log(JSON.stringify(await x.probeSandbox({cwd:${JSON.stringify(h.cwd)},addDirs:[${JSON.stringify(extra)}],force:true,version:'1.4.8',run:()=>{throw Error('probe started')}})));`);
+    const checked = moduleCall({ ...h, env: { ...h.env, ...env } }, 'adapters/agy-setup.mjs', `console.log(JSON.stringify(await x.probeSandbox({cwd:${JSON.stringify(h.cwd)},addDirs:[${JSON.stringify(extra)}],force:true,version:'1.5.30',run:()=>{throw Error('probe started')}})));`);
     assert.deepEqual(checked.results, { layout: 'cross_volume' }); assert.equal(checked.available, false);
   }
   assert.equal(modelCalls(h).length, probes + 2);
 });
 
 test('agy 同目录的大小写盘符不算跨盘，项目和附加目录命中同一个缓存键', { skip: process.platform !== 'win32' }, (t) => {
-  const h = sandboxWithProbe(t); configure(h); fs.mkdirSync(stateDir(h), { recursive: true });
+  const h = sandboxWithProbe(t); configure(h); fs.mkdirSync(guardWorkspace(h), { recursive: true });
   const upper = h.cwd[0].toUpperCase() + h.cwd.slice(1), lower = h.cwd[0].toLowerCase() + h.cwd.slice(1);
   const { first, warm } = moduleCall(h, 'adapters/agy-setup.mjs', `import fs from 'node:fs';const real=fs.realpathSync;
 const [upper,lower]=${JSON.stringify([upper, lower])};
@@ -1478,7 +1665,7 @@ console.log(JSON.stringify({first,warm}));`);
   assert.equal(first.tested, true); assert.equal(first.results.layout, undefined);
   assert.equal(warm.key, first.key); assert.equal(warm.tested, undefined);
   const project = fs.realpathSync.native(h.cwd).toLowerCase();
-  assert.deepEqual(JSON.parse(first.key).slice(-2), [project, [project]]);
+  assert.deepEqual(JSON.parse(first.key).slice(-3), [project, [project], 'guard-workspace-v1']);
 });
 
 test('agy 宿主 DNS 或 HTTPS 断网时不放 canary、不启动探针、不写缓存，联网后重测', async (t) => {
@@ -1516,8 +1703,8 @@ test('agy 不可用缓存 24 小时后重测，可用缓存不过期，check --r
   assert.equal((await check()).tested, undefined); assert.equal(h.calls().filter((c) => c.operation === 'probe').length, 2);
   const kept = { other: { ...positive.entries[first.key], key: 'other' } };
   if (process.platform === 'win32') {
-    const [version, platform, release, root, dev, mode, project] = JSON.parse(first.key);
-    const cacheKey = (v, p, dirs) => JSON.stringify([v, platform, release, root, dev, mode, p, dirs]);
+    const [version, platform, release, root, dev, mode, project, , guard] = JSON.parse(first.key);
+    const cacheKey = (v, p, dirs) => JSON.stringify([v, platform, release, root, dev, mode, p, dirs, guard]);
     for (const key of [cacheKey(version, project, [path.join(project, 'extra')]), cacheKey('older', project.toUpperCase(), [])]) {
       positive.entries[key] = { ...positive.entries[first.key], key };
     }
@@ -1535,7 +1722,7 @@ test('agy 不可用缓存 24 小时后重测，可用缓存不过期，check --r
 });
 
 test('agy 缓存锁忙仍返回探针结论，force 删除失败仍重测，总时限不能吞掉', (t) => {
-  const h = sandboxWithProbe(t); configure(h); fs.mkdirSync(stateDir(h), { recursive: true });
+  const h = sandboxWithProbe(t); configure(h); fs.mkdirSync(guardWorkspace(h), { recursive: true });
   const result = moduleCall(h, 'adapters/agy-setup.mjs', `import fs from 'node:fs';import {acquireLock} from ${JSON.stringify(pathToFileURL(path.join(SCRIPTS, 'locks.mjs')).href)};
 let runs=0,probeTime;const options={cwd:${JSON.stringify(h.cwd)},version:'locked',deadline:Infinity,run:async({probeCommands,deadline,timeoutMs})=>{
 if(runs++===0)probeTime={remaining:deadline-Date.now(),timeoutMs};return {status:'done',tools:probeCommands.map(command=>{
@@ -1560,7 +1747,7 @@ console.log(JSON.stringify({fresh:fresh.available,forced:forced.error,runs:compl
 });
 
 test('agy 两个并发探针写缓存时锁内重读，保留两个版本的键且探针本身不占锁', async (t) => {
-  const h = sandboxWithProbe(t); configure(h); fs.mkdirSync(stateDir(h), { recursive: true });
+  const h = sandboxWithProbe(t); configure(h); fs.mkdirSync(guardWorkspace(h), { recursive: true });
   const cache = path.join(stateDir(h), 'agy-sandbox.json'), ready = [1, 2].map((i) => path.join(h.home, `probe-${i}`));
   const script = h.write('cache-race.mjs', `import fs from 'node:fs';import {probeSandbox} from ${JSON.stringify(pathToFileURL(path.join(SCRIPTS, 'adapters/agy-setup.mjs')).href)};
 const i=Number(process.argv[2]),ready=${JSON.stringify(ready)},cache=${JSON.stringify(cache)},read=fs.readFileSync;let reads=0;
@@ -1625,7 +1812,7 @@ test('agy 提示词在探针后选择读命令权限，讨论和审查无 shell 
   const permissions_output = permissionsOutput([{ scope: 'global', allow: ['read_file(extra)', 'read_url(example.invalid)'],
     deny: ['read_file(private)', 'read_url(*)', 'read_file(private)'], ask: ['command(synthetic)'] }]);
   for (const shell of [true, false]) {
-    h.scenario({ sandbox: shell, version: shell ? 'prompt-shell' : 'prompt-no-shell', permissions_output, guard_file: capture });
+    h.scenario({ sandbox: shell, version: shell ? '1.5.30' : '1.5.31', permissions_output, guard_file: capture });
     for (const mode of ['discuss', 'review']) {
       const result = output(await h.bridge(taskArgs(h, mode, ['--agent', 'agy'])));
       const prompt = read(path.join(result.run_dir, 'brief.md'));
@@ -1699,7 +1886,7 @@ test('agy hooks 查完再拿锁核对文件快照，期间变动就拒绝派模�
   const scenario = h.scenario({ hooks_ready: ready, hooks_wait_for: gate }, 'changing-hooks');
   const running = h.startBridge(taskArgs(h, 'discuss', ['--agent', 'agy']), { env: scenario.env });
   await poll(() => fs.existsSync(ready), 'hooks 查询开始');
-  const file = path.join(globalDir(h), 'hooks.json'), hooks = JSON.parse(read(file)); hooks['foreman-guard'].enabled = true; write(file, hooks);
+  const file = path.join(guardDir(h), 'hooks.json'), hooks = JSON.parse(read(file)); hooks['foreman-guard'].enabled = true; write(file, hooks);
   write(gate, 'go');
   const result = output(await running.done, 1); assert.ok(result.errors.includes(M.agyGuardInvalid));
   assert.equal(scenario.calls().some((c) => c.operation === 'run'), false);
@@ -1716,17 +1903,60 @@ test('agy 看板回放里移出配置的历史协作方仍是两个并发', (t) 
   assert.ok(replay.length); assert.ok(replay.every((a) => a.max_parallel === 2));
 });
 
-test('agy 每轮必须有决定记录，丢失环境变量被启动标记拦下；结束后删除标记', async (t) => {
+test('agy 每轮必须有决定记录，丢失策略时直接拒绝，结束后删除标记', async (t) => {
   const h = sandbox(t); configure(h); await install(h); h.write('source.txt', 'safe');
   const steps = [{ tool: { name: 'read_file', args: { Path: path.join(h.cwd, 'source.txt') } } }];
   h.scenario({ skip_hooks: true, steps }); const missing = output(await run(h), 1); assert.ok(missing.errors.includes(M.agyDecisionsMissing));
-  // 丢了策略的那一轮被标记拦下，拒绝记在 stray 文件里，不算这一轮的守卫生效证据，所以这一轮判失败。
   h.scenario({ drop_guard_env: true, steps }); const dropped = output(await run(h), 1);
   assert.ok(dropped.errors.includes(M.agyDecisionsMissing));
-  assert.ok(lines(path.join(dropped.run_dir, 'agy-guard-stray.jsonl')).some((d) => d.decision === 'deny' && d.reason.includes(`foreman is running agy in this folder (run ${dropped.run_id})`)));
+  assert.equal(fs.existsSync(path.join(dropped.run_dir, 'agy-guard-stray.jsonl')), false);
   assert.equal(fs.existsSync(path.join(dropped.run_dir, 'agy-guard.jsonl')), false);
   assert.ok(dropped.questions.some((q) => q.source === 'permission_denied')); assert.equal(read(path.join(h.cwd, 'source.txt')), 'safe');
   assert.equal(fs.readdirSync(path.join(stateDir(h), 'agy-markers')).filter((f) => f.endsWith('.json')).length, 0);
+});
+
+test('agy 工具已放行且有其他决定记录时，日志里第一条守卫故障仍使结果作废', async (t) => {
+  const h = sandbox(t); configure(h); await install(h);
+  const script = path.join(guardDir(h), 'foreman-agy-guard.mjs'), tool = { name: 'read_file', args: { Path: h.write('source.txt', 'safe') } };
+  // 第一条调用正常，后两条让临时副本依次返回未知决定和非法 JSON。
+  const unknown = 'x'.repeat(400);
+  h.scenario({ steps: [
+    { tool, files: { [script]: `console.log(JSON.stringify({ decision: '${unknown}' }))` } },
+    { tool, files: { [script]: "console.log('invalid')" } },
+    { tool, files: { 'finished.txt': 'done' } },
+  ] });
+  const result = output(await run(h), 1);
+  assert.equal(result.status, 'failed'); assert.equal(read(path.join(h.cwd, 'finished.txt')), 'done');
+  assert.equal(lines(path.join(result.run_dir, 'agy-guard.jsonl')).length, 1);
+  assert.match(read(path.join(result.run_dir, 'agy.log')), /failed: invalid JSON/);
+  const detail = `JSON hook "jsonhook__foreman-guard_PreToolUse_0_0" failed: unsupported hook decision: ${unknown}`;
+  assert.deepEqual(result.errors, [M.agyGuardHookFailed(detail.slice(0, 300))]);
+});
+
+test('agy 关闭时处理轮询已读到但没有换行的最后一条守卫故障', async (t) => {
+  const h = sandbox(t); configure(h); await install(h);
+  h.scenario({ network_controls: [{ dns_error: 'ENOTFOUND' }], steps: [{ delay_ms: 1500 }],
+    sandbox_log: 'pre-tool hook "jsonhook__foreman-guard_PreToolUse_0_0" failed:command timed out' });
+  const r = output(await run(h), 1);
+  assert.equal(r.status, 'failed');
+  assert.deepEqual(r.errors, [M.agyGuardHookFailed('command timed out')]);
+});
+
+test('agy 派出和 check 只认首个非空行开头的版本号，版本过低或不可读时停止', async (t) => {
+  const h = sandbox(t); configure(h); await install(h);
+  const notice = 'Update available: 2.0.0\n1.5.30';
+  for (const [version, error] of [
+    ['agy 1.5.9 (build 2.0.0)', M.agyVersionTooOld('1.5.9', '1.5.30', process.execPath)],
+    ['unreadable', M.agyVersionUnreadable('unreadable')],
+    [notice, M.agyVersionUnreadable(notice)],
+  ]) {
+    h.scenario({ version });
+    assert.ok(output(await run(h), 1).errors.includes(error));
+    assert.equal(output(await h.bridge(['check', '--agent', 'agy']), 1).agents.agy.error, error);
+  }
+  assert.equal(modelCalls(h).length, 0);
+  h.scenario({ version: '\n  v1.10.0 (build 1)' });
+  assert.equal(output(await h.bridge(['check', '--agent', 'agy'])).agents.agy.version, '1.10.0');
 });
 
 test('agy check 六步、models 两列、清理密钥环境以及模型身份和价格', async (t) => {
@@ -1741,6 +1971,9 @@ test('agy check 六步、models 两列、清理密钥环境以及模型身份和
   const checked = result.agents.agy; assert.equal(checked.ok, true); assert.match(checked.reply, /^[a-f0-9-]{36}$/); assert.ok(checked.notes.includes(M.agyQuotaLow));
   assert.deepEqual(checked.quota.groups, groups);
   const calls = h.calls().filter((c) => c.tool === 'agy'); assert.equal(calls[0].operation, 'version'); assert.equal(calls[1].operation, 'catalog');
+  for (const call of calls) assert.deepEqual(addedDirs(call), ['version', 'catalog'].includes(call.operation) ? [] : [guardWorkspace(h)]);
+  assert.ok(lines(file).every((c) => c.policy.add_dirs.length === 0));
+  assert.equal(checked.version, '1.5.30');
   assert.ok(calls.findIndex((c) => c.operation === 'hooks') < calls.findIndex((c) => c.operation === 'probe'));
   assert.ok(calls.findIndex((c) => c.operation === 'probe') < calls.findIndex((c) => c.operation === 'run')); assert.equal(calls.at(-1).operation, 'quota');
   const request = calls.find((c) => c.operation === 'run'), prompt = JSON.parse(request.stdin).message.content;
@@ -1866,7 +2099,7 @@ test('agy 运行时 install/uninstall/刷新拒绝；取消、超时和异常退
   await poll(() => h.calls().some((c) => c.operation === 'run'), 'agy 真运行');
   for (const action of ['install', 'uninstall']) failed(await h.bridge(['agy-guard', action]), 'agy');
   const status = output(await h.bridge(['agy-guard', 'status'])); assert.ok(status.active.length);
-  const launcher = path.join(globalDir(h), 'foreman-agy-guard.cmd'), original = read(launcher); write(launcher, 'changed');
+  const launcher = path.join(guardDir(h), 'foreman-agy-guard.cmd'), original = read(launcher); write(launcher, 'changed');
   const refresh = output(await run(h), 1); assert.ok(refresh.errors.some((e) => e.includes('agy') && e.includes('运行')));
   write(launcher, original);
   output(await h.bridge(['cancel', '--run', meta.id])); const cancelled = output(await child.done, 1); assert.equal(cancelled.status, 'cancelled');
