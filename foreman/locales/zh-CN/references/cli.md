@@ -22,7 +22,7 @@ node "<脚本路径>" layout [--cwd "<项目目录>"] [--check] [--no-backup]（
 node "<脚本路径>" confirm [--write] [--preset default|auto|ask] [--set <节点>=<取值>]... [--no-backup]（把暂停确认按实际生效的值完整写出七项，见下面 layout 那段后面）
 node "<脚本路径>" check  [--agent <协作方>] [--cwd "<项目目录>"] [--format json|md] [--reprobe] [--keep-backup "<备份文件>"]
 node "<脚本路径>" models [--format json|md]
-node "<脚本路径>" agy-guard <install|uninstall|status>（agy 的全局守卫，见下面 check 一节）
+node "<脚本路径>" agy-guard <install|uninstall|status>（agy 的守卫，见下面 check 一节）
 node "<脚本路径>" tiers  [--model <名字>]... [--all] [--cwd "<项目目录>"] [--format json|md]（模型档位、综合分和长短处，规则见 references/model-tiers.md）
 node "<脚本路径>" model-notes [--write] [--host-model <模型 ID>]（模型特长文档 models.md 的状态；--write 新建，或者给哪一节都对不上的模型补一节，见 references/config.md 的"模型特长文档"）
 node "<脚本路径>" await-busy (--group <组名> | --run <run_id>) [--after 分钟]
@@ -48,7 +48,7 @@ node "<脚本路径>" assets <template|cut|check|diff|layers|patch|trace|capture
 - **codebuddy**：能否启动、`codebuddy --help` 的 "Currently supported" 里有没有这个模型，再发一个不带任何工具的小请求确认能用；推理强度按六个通用档位核对（`--help` 不按模型列档位），结果列在 `efforts` 里。CodeBuddy 的用户设置里有会放宽边界的配置，或者 Windows 上找不到 Git Bash 时，这一步就报错并写明原因。
 - **agy**：能否启动、`agy models` 里有没有这个模型；守卫自检（项目和全局配置、守卫文件、agy 实际加载的钩子）；沙箱探针（Windows 上不测：agy 的 Windows 沙箱不拦用户目录以外的读取，直接按不可用处理；其他系统同一 agy 版本、系统和磁盘只测一次，结果缓存；沙箱起不来这类不可用结果 24 小时后过期，过期后下一次 check 或派出时重测，沙箱没拦住某一项的结果不过期，agy 升级后自动重测；`--reprobe` 不等过期、这次就重测）；再发一个请求，让模型用 `read_file` 读一个临时文件并原样回复，确认守卫放行并留下了决定记录；最后读额度，任一额度桶剩余不到 10% 时提醒。会在 agy 的历史里留下会话。守卫没装、文件不一致或有别的钩子时，`fix` 会写明处理办法；沙箱不可用时 `fix` 写明原因：在 Windows 上（不用重测）、沙箱没拦住哪些写入或读取（重测结果不会变）、沙箱起不来、或者检测时没联网（联网后用 `--reprobe` 重测）。当前项目的格子里没用到、模型又有几档推理强度的 agy 协作方，按它最低的一档检查，`notes` 里写明；格子里用到了却没写 effort 的，照旧报错。
 
-`agy-guard install` 在 `~/.gemini/config/` 下装守卫（先备份 `hooks.json`），`uninstall` 删掉条目和文件，`status` 只读、报告装没装、文件是否一致和正在运行的 agy 任务。装和卸会拿一把跨进程的锁，有 agy 任务在运行时拒绝。**只在用户同意后运行 `install`**（`/foreman:setup` 的弹窗，或者用户明确要求），它改的是用户目录里 agy 的全局配置。
+`agy-guard install` 把守卫装进 foreman 状态目录的 `agy-guard/.agents/`（只在 foreman 启动的 agy 里加载），全局 `~/.gemini/config/hooks.json` 里有旧的 `foreman-guard` 条目时先备份、再移除它；`uninstall` 删掉守卫文件夹和残留的旧条目；`status` 只读，报告装没装、文件是否一致、是否被停用（`disabled`）、全局里还有没有旧条目（`legacy`）和正在运行的 agy 任务。装和卸会拿一把跨进程的锁，有 agy 任务在运行时拒绝。**只在用户同意后运行 `install`**（`/foreman:setup` 的弹窗，或者用户明确要求）：它会写用户目录，还可能改 agy 的全局配置。
 
 `layout` 把用户配置（和 `--cwd` 项目里的 `.claude/foreman.json`，有的话）的 `modules` 改成一项一行的写法（见 `references/config.md` 的"写法"），内容和键的顺序都不变：已经是这种写法的文件不动；其余的先备份成同目录下的 `<文件名>.layout-<年月日-时分秒>.bak`（`--no-backup` 不备份），再在原文件上直接改写（文件本身不换，单独设过的访问控制、属主和权限都保留），写完读回来和原内容逐项比对，不一致就恢复原文件并报错。用户配置还不存在时报错，先运行 `config` 生成；项目里还是旧文件名 `.claude/codex-bridge.json` 时也认。它不做配置迁移，也不改 `agent-aliases.json`。`--check` 只报告、不写文件。输出 JSON：`files` 里每个文件的 `file`、`kind`（`user` 或 `project`）、`one_line`（改之前是不是这种写法）、`changed`、`backup`。改的是用户自己的文件，**只在用户同意后运行**（`/foreman:setup` 的确认，或者用户明确要求）；`--check` 随时可以跑。
 

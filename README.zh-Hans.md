@@ -190,7 +190,7 @@ flowchart LR
 | [Codex CLI](https://github.com/openai/codex) | ✅ 只读 | ✅ 自带沙箱 | **推荐**；各类任务全能，唯一支持图像生成 |
 | [opencode](https://github.com/anomalyco/opencode) 2.x | ✅ 只读 | ✅ `edit` / `shell` | 可接入多家厂商的模型（支持 OpenCode Go 等） |
 | [pi](https://github.com/earendil-works/pi) | ✅ 只读 | ✅ `edit` / `shell` | 可接入多家厂商的模型，带项目目录写入守卫 |
-| [Agy CLI](https://github.com/google-antigravity/antigravity-cli)（Google Antigravity） | ✅ 只读 | ✅ `edit` / `shell` | 通过全局钩子守卫控权；已在 Windows 11 上验证 |
+| [Agy CLI](https://github.com/google-antigravity/antigravity-cli)（Google Antigravity） | ✅ 只读 | ✅ `edit` / `shell` | 由只在 foreman 运行里加载的守卫钩子控权；需要 agy 1.5.30 以上；已在 Windows 11 上验证 |
 | [CodeBuddy CLI](https://cnb.cool/codebuddy/codebuddy-code) | ✅ 只读 | ✅ `edit` / `shell` | 带注入式守卫钩子；已在 Windows 11 + Git for Windows 上验证 |
 | 兼容 OpenAI 接口的 API | ✅ | — | 支持 DeepSeek、Kimi、GLM、Qwen、MiMo 等（由 Claude Code 附带相关源码） |
 

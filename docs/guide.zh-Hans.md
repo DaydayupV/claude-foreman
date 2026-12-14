@@ -318,7 +318,7 @@ flowchart TD
 | `codex cli` | Codex CLI | 执行、讨论、审查、出图 | 是 | Codex 自己的沙箱 | 你的 Codex 订阅或 OpenAI API |
 | `opencode cli` | opencode，以及它能用的模型 | 讨论和审查；你允许后也能执行 | 是 | 只给任务需要的工具，再加写入规则；没有系统沙箱 | 你在 opencode 里登录的服务商，或者 OpenCode Go 订阅 |
 | `pi cli` | pi，以及它能用的模型 | 同 opencode | 是 | 只给任务需要的工具，再加一个把文件读写限制在项目里的守卫；没有系统沙箱 | 你在 pi 里登录的服务商 |
-| `agy cli` | Agy CLI（Google Antigravity CLI） | 讨论和审查；你允许后也能执行 | 是 | 装在 agy 全局钩子里的守卫检查每一次工具调用 | 你在 agy 里登录的 Google 账号 |
+| `agy cli` | Agy CLI（Google Antigravity CLI） | 讨论和审查；你允许后也能执行 | 是 | 只在 foreman 启动的 agy 里加载的守卫检查每一次工具调用 | 你在 agy 里登录的 Google 账号 |
 | `codebuddy cli` | CodeBuddy CLI（腾讯云） | 讨论和审查；你允许后也能执行 | 是 | 守卫钩子把读写限制在项目里 | 你在 CodeBuddy 里登录的腾讯云账号 |
 | `api` | 任何兼容 OpenAI 接口的模型 | 讨论和审查 | 否，由 Claude Code 附上相关文件 | 不适用 | 服务商的 API 余额 |
 
@@ -379,14 +379,14 @@ flowchart TD
 
 [Agy CLI](https://github.com/google-antigravity/antigravity-cli)（Google Antigravity CLI，命令是 `agy`）能参加讨论和审查，你允许后也能做执行任务。目前只在 Windows 11 上验证过。
 
-1. **装守卫**：agy 不能按次加载插件，foreman 只能靠 agy 全局钩子里的守卫管住它的工具。`/foreman:setup` 加 agy 时会先征得你同意，再把守卫装到 `~/.gemini/config/` 下（会先备份你现有的 `hooks.json`）。插件升级后，下次用到 agy 时守卫会自己换成新版，不用重装。
+1. **装守卫**：agy 不能按次加载插件，foreman 靠一个钩子守卫管住它的工具。`/foreman:setup` 加 agy 时会先征得你同意，再把守卫装进 foreman 自己的目录（`~/.claude/foreman/agy-guard/`），每次启动 agy 时用 `--add-dir` 带上。以前的版本把守卫装在 agy 的全局 `~/.gemini/config/hooks.json` 里，下次用到 agy 时会先备份、再把它从那里移走。插件升级后，守卫也会自己换成新版，不用重装。需要 agy 1.5.30 或更高版本。
 2. **写进配置**：运行 `agy models` 看能用哪些模型。agy 把推理强度写在模型 ID 末尾（`gemini-3.8-flash-high`）；在 foreman 里模型和推理强度分开写：`{ "type": "agy cli", "model": "gemini-3.8-flash" }`，格子里写 `"effort": "high"`。
 
-- **对你自己用 agy 的影响**：foreman 没在跑 agy 时，守卫让 agy 照原样工作（每次工具调用多花大约 0.1 秒）。foreman 在某个目录里跑 agy 的期间，你在同一个目录里自己用 agy，工具调用会被暂停，提示里写明原因和到什么时候。
+- **对你自己用 agy 的影响**：没有。你自己用 agy CLI 或 Antigravity 桌面版时不会加载守卫。只有一个例外：你手动续接 foreman 建的 agy 会话时会加载它，这时工具调用会被拦下，新开一个会话就好。
 - **讨论和审查**只能读文件，范围是项目和你用 `--add-dir` 加的目录。agy 的沙箱通过插件检测的机器上，它还能在沙箱里跑只读命令；Windows 上暂时不行，因为那里 agy 的沙箱能读到用户目录以外的文件夹。
 - **上网和浏览器**：讨论和执行时 agy 能搜网页。它的浏览器子 agent 也放开了：它通过 Chrome 的远程调试操作你自己正在用的 Chrome，所以是带着你的登录状态在做事；你在 `chrome://inspect/#remote-debugging` 打开远程调试后它才连得上。它能读你已经打开的标签页，也能以你的身份操作网站、本机服务和内网系统。审查时这些都不放开。
-- **什么时候不用 agy**：项目里有 agy 自己的钩子、MCP 或插件配置，或者全局 `hooks.json` 里还有别的钩子时，foreman 没法替它们担保，这次就不派 agy，并写明是哪个文件挡住了。
-- **卸载守卫**：让 Claude Code 运行 `agy-guard uninstall`。插件已经删了没法运行的话，从 `~/.gemini/config/hooks.json` 里删掉名叫 `foreman-guard` 的那一条，再删掉同一目录下的 `foreman-agy-guard.mjs`、`foreman-agy-guard.cmd` 和 `foreman-agy-guard.sh`。只删文件不删那一条，agy 的所有工具调用都会被挡住。
+- **什么时候不用 agy**：项目里有 agy 自己的钩子、MCP 或插件配置，或者你的全局 `hooks.json` 里还有启用的钩子时，foreman 没法替它们担保，这次就不派 agy，并写明是哪个文件挡住了。
+- **卸载守卫**：让 Claude Code 运行 `agy-guard uninstall`。插件已经删了没法运行的话，直接删掉 `~/.claude/foreman/agy-guard/` 这个文件夹。还用着旧版守卫的，再从 `~/.gemini/config/hooks.json` 里删掉名叫 `foreman-guard` 的那一条和同一目录下的 `foreman-agy-guard.mjs`、`foreman-agy-guard.cmd`、`foreman-agy-guard.sh`。
 
 ### 让协作方改文件
 
