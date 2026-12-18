@@ -24,7 +24,7 @@ GPT-6.1 Terra
 Muse Wonder 1.0
 74.2	52.6	75.1	86.2	60.0	81.6	88.0	90.6	$2.015
 ▸	
-DeepSeek V4.1 Flash 1017
+DeepSeek V4.1 Flash 1214
 open
 74.0	40.9	83.4	96.0	67.2	79.5	79.5	89.1	$0.181
 ▸	

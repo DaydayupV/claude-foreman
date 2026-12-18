@@ -22,6 +22,7 @@
     "claude-haiku-5-5": { "display": "Claude Haiku 5.5", "family": "claude", "vendor": "anthropic", "aliases": [] },
     "claude-haiku-4-5": { "display": "Claude Haiku 4.5", "family": "claude", "vendor": "anthropic", "aliases": [] },
 
+    "gpt-6.3-astra": { "display": "GPT-6.3 Astra", "family": "gpt", "vendor": "openai", "aliases": [] },
     "gpt-6.2-astra": { "display": "GPT-6.2 Astra", "family": "gpt", "vendor": "openai", "aliases": [] },
     "gpt-6.2-sol": { "display": "GPT-6.2 Sol", "family": "gpt", "vendor": "openai", "aliases": [] },
     "gpt-6.1-sol": { "display": "GPT-6.1 Sol", "family": "gpt", "vendor": "openai", "aliases": [] },
@@ -40,11 +41,12 @@
     "gpt-5.3-codex": { "display": "GPT-5.3 Codex", "family": "gpt", "vendor": "openai", "aliases": [] },
 
     "deepseek-flash": { "display": "DeepSeek V4.1 Flash", "family": "deepseek", "vendor": "deepseek",
-      "aliases": ["deepseek-v4.1-flash", "deepseek-v4.1-flash-1017", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp"],
-      "board_names": ["DeepSeek V4.1 Flash 1017"],
+      "aliases": ["deepseek-v4.1-flash", "deepseek-v4.1-flash-1214", "deepseek-v4.1-flash-1017", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp"],
+      "board_names": ["DeepSeek V4.1 Flash 1214"],
       "alias_source": "https://api-docs.deepseek.com/quick_start/pricing/（查看 2026-10-27：deepseek-flash 即 DeepSeek-V4.1-Flash-1017；旧名 deepseek-v4-flash、deepseek-v4-flash-vision-exp 仍可调用，路由到这个模型并按它计费）" },
     "deepseek-v4-pro": { "display": "DeepSeek V4 Pro", "family": "deepseek", "vendor": "deepseek", "aliases": [] },
 
+    "glm-5.4": { "display": "GLM-5.4", "family": "glm", "vendor": "zhipu", "aliases": [] },
     "glm-5.3": { "display": "GLM-5.3", "family": "glm", "vendor": "zhipu", "aliases": [] },
     "glm-5.3-flash": { "display": "GLM-5.3 Flash", "family": "glm", "vendor": "zhipu", "aliases": ["glm-5.3-flash-free"] },
     "glm-5.3-flashx": { "display": "GLM-5.3 FlashX", "family": "glm", "vendor": "zhipu", "aliases": [] },
@@ -70,6 +72,7 @@
     "qwen3.7-plus": { "display": "Qwen3.7 Plus", "family": "qwen", "vendor": "alibaba", "aliases": [] },
     "qwen3.6-plus": { "display": "Qwen3.6 Plus", "family": "qwen", "vendor": "alibaba", "aliases": [] },
 
+    "minimax-m4": { "display": "MiniMax M4", "family": "minimax", "vendor": "minimax", "aliases": [] },
     "minimax-m3": { "display": "MiniMax M3", "family": "minimax", "vendor": "minimax", "aliases": [] },
     "minimax-m3.1-flash": { "display": "MiniMax M3.1 Flash", "family": "minimax", "vendor": "minimax", "aliases": ["minimax-m3.1-flash-free"] },
 
