@@ -25,6 +25,13 @@ export async function setup(tool, operation, args) {
   fs.appendFileSync(script.capture, JSON.stringify(record) + '\n');
   return { scenario, input, index };
 }
+function startSessions(file) {
+  const idle = 'setInterval(() => {}, 1000)', options = "{ detached: true, stdio: 'ignore', windowsHide: true }";
+  const outer = `const inner = require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(idle)}], ${options});
+const fs = require('node:fs'), file = ${JSON.stringify(file)};
+fs.writeFileSync(file + '.tmp', JSON.stringify([process.pid, inner.pid])); fs.renameSync(file + '.tmp', file); ${idle}`;
+  spawn(process.execPath, ['-e', outer], { detached: true, stdio: 'ignore', windowsHide: true });
+}
 export async function replay(steps = [], cwd = process.cwd()) {
   for (const step of steps) {
     if (step.delay_ms) await pause(step.delay_ms);
@@ -40,6 +47,8 @@ export async function replay(steps = [], cwd = process.cwd()) {
       const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { windowsHide: true, stdio: 'ignore' });
       write(step.child_pid_file, String(child.pid));
     }
+    // 像 agy 那样在新会话里跑命令，命令自己又在另一个新会话里起子进程；两个进程号写进文件。
+    if (step.session_pids_file) startSessions(step.session_pids_file);
     if (step.stderr) process.stderr.write(step.stderr);
     if (step.stdout) process.stdout.write(step.stdout);
     if (step.event) process.stdout.write(JSON.stringify(step.event) + '\n');

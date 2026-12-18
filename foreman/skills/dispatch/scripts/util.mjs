@@ -276,10 +276,33 @@ try {
   } catch { return null; }
 }
 
+// 非 Windows：查进程表，列出一个进程的全部后代（不含它自己和当前进程）。查不到时返回空。
+function descendantsOf(root) {
+  const r = spawnSync('ps', ['-A', '-o', 'pid=,ppid=,pgid='], { encoding: 'utf8', timeout: 5000 });
+  const children = new Map();
+  for (const line of (r.stdout || '').split('\n')) {
+    const [pid, parent, group] = line.trim().split(/\s+/).map(Number);
+    if (!Number.isInteger(group) || pid === process.pid) continue;
+    if (!children.has(parent)) children.set(parent, []);
+    children.get(parent).push({ pid, group });
+  }
+  const found = [], queue = [root];
+  while (queue.length) for (const child of children.get(queue.shift()) || []) { found.push(child); queue.push(child.pid); }
+  return found;
+}
+
+// 结束自己启动的一个协作方进程和它的全部后代。别拿它去结束调度进程：浏览器也可能是调度进程打开的，会一起关掉。
+// 中间进程已经退出、改挂到系统进程下的后台程序找不到，Windows 上 taskkill /T 也一样。
 function killTree(pid) {
-  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true });
-  // codex 以独立进程组启动，负 pid 连同它起的子进程一起结束。
-  else try { process.kill(-pid, 'SIGTERM'); } catch { try { process.kill(pid, 'SIGTERM'); } catch { /* 已退出 */ } }
+  if (process.platform === 'win32') { spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true }); return; }
+  // 协作方以独立进程组启动，但它跑的命令可能又开了自己的会话（agy 每条命令都这样），只结束进程组会漏掉。
+  // 要在发信号之前查：父进程一退出，后代就改挂到别的进程下面，找不回来了。
+  const tree = descendantsOf(pid), own = new Set([pid, ...tree.map((p) => p.pid)]);
+  const send = (target) => { try { process.kill(target, 'SIGTERM'); return true; } catch { return false; /* 已退出，或者不是组长 */ } };
+  if (!send(-pid)) send(pid);
+  // 组长也是后代的，整组结束；组长在外面的（比如和启动它的 shell 同组），只结束它自己。
+  for (const group of new Set(tree.map((p) => p.group))) if (group !== pid && own.has(group)) send(-group);
+  for (const p of tree) if (!own.has(p.group)) send(p.pid);
 }
 
 // ---------- 改动追踪 ----------

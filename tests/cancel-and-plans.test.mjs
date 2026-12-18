@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as pause } from 'node:timers/promises';
 import { processStartedAt } from '../foreman/skills/dispatch/scripts/util.mjs';
-import { plannedSandbox as sandbox, hostArgs, taskArgs, output, failed, json, poll, write, read, BRIDGE, baseConfig, apiAgent, opencodeAgent, seedRun, MESSAGES, spawned } from './helpers.mjs';
+import { plannedSandbox as sandbox, hostArgs, taskArgs, output, failed, json, poll, write, read, BRIDGE, baseConfig, apiAgent, opencodeAgent, seedRun, MESSAGES, spawned, ROOT } from './helpers.mjs';
 import { sessionStats, usage, discussion } from './fixtures/reports.mjs';
 import { apiServer } from './fake/api-server.mjs';
 const M = MESSAGES.zh;
@@ -338,6 +338,42 @@ await import(${JSON.stringify(pathToFileURL(BRIDGE).href)});`);
     assert.deepEqual({ ...settled, dismissed_at: undefined }, { ...finished, dismissed_at: undefined });
     assert.deepEqual(h.result(id), result); assert.equal(fs.existsSync(path.join(dir, 'cancel')), false);
   });
+});
+
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+// 读出两层会话的进程号；用例失败时也不留下它们
+const sessionPids = async (t, file) => {
+  const pids = await poll(() => fs.existsSync(file) && json(file), '两层会话都已启动');
+  t.after(() => pids.forEach((pid) => { try { process.kill(pid, 'SIGKILL'); } catch { /* 已结束 */ } }));
+  assert.ok(pids.every(alive)); return pids;
+};
+
+test('cancel 也结束协作方在自己的会话里跑的命令，以及命令再开会话起的子进程', async (t) => {
+  const h = sandbox(t), file = path.join(h.home, 'sessions.json'), s = h.scenario({ hold: true, steps: [{ session_pids_file: file }] });
+  const running = h.startBridge(taskArgs(h, 'run', ['--no-snapshot']), { env: s.env });
+  const meta = await h.running(), pids = await sessionPids(t, file);
+  assert.deepEqual(output(await h.bridge(['cancel', '--run', meta.id])), { run_id: meta.id, ok: true, status: 'cancelled' });
+  assert.equal(output(await running.done, 1).status, 'cancelled');
+  await poll(() => !pids.some(alive), '各会话里的进程都已结束');
+});
+
+test('killTree 只结束目标和它的后代，同一进程组里的发起方和旁边的进程不受影响', async (t) => {
+  const h = sandbox(t), idle = 'setInterval(() => {}, 1000)';
+  // 都不另开进程组：目标的后代和发起方同组，组长在目标之外，这时不能按组结束。
+  const caller = h.write('caller.mjs', `import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { setTimeout as pause } from 'node:timers/promises';
+import { killTree } from ${JSON.stringify(pathToFileURL(path.join(ROOT, 'foreman/skills/dispatch/scripts/util.mjs')).href)};
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const sibling = spawn(process.execPath, ['-e', ${JSON.stringify(idle)}], { stdio: 'ignore', windowsHide: true });
+const target = spawn(process.execPath, ['-e', ${JSON.stringify(`const c = require('node:child_process').spawn(process.execPath, ['-e', '${idle}'], { stdio: 'ignore', windowsHide: true }); console.log(c.pid); ${idle}`)}], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+const inner = Number((await once(target.stdout, 'data'))[0]), gone = once(target, 'exit');
+killTree(target.pid); await gone;
+for (let i = 0; i < 100 && alive(inner); i++) await pause(50);
+const result = { inner: alive(inner), sibling: alive(sibling.pid) };
+sibling.kill(); if (result.inner) process.kill(inner, 'SIGKILL');
+console.log(JSON.stringify(result));`);
+  assert.deepEqual(output(await h.start(caller).done), { inner: false, sibling: true });
 });
 
 test('强行结束时结果只写了一半，换成补写的最简结果，之后 status 照常读', async (t) => {
