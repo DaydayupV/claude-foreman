@@ -605,6 +605,61 @@ test('agy 用别名作项目根时，按真实根写的路径照样查受保护�
   });
 });
 
+test('agy 写入路径经过项目根或子目录的另一个别名时，照样查受保护段名', (t) => {
+  const h = sandbox(t), linkType = process.platform === 'win32' ? 'junction' : 'dir';
+  const real = path.join(h.home, 'real-project'), root = path.join(h.home, 'project-link');
+  const other = path.join(h.home, 'other-link'), sub = path.join(h.home, 'sub-link');
+  fs.mkdirSync(path.join(real, 'sub', 'plain'), { recursive: true });
+  for (const [to, link] of [[real, root], [real, other], [path.join(real, 'sub'), sub], [path.join(real, 'sub', 'plain'), path.join(real, 'sub', '.git')]]) fs.symlinkSync(to, link, linkType);
+  for (const base of [real, root]) {
+    for (const target of [path.join(other, 'sub', '.git', 'config'), path.join(sub, '.git', 'config')]) {
+      assert.deepEqual(guard(h, policy(h, { root: base, access: 'edit' }), 'write_file', { Path: target }), {
+        decision: 'deny', reason: `foreman guard: ${target} is in a protected folder (.git) that agy tasks may not change`,
+      });
+    }
+    for (const target of [path.join(other, 'sub', 'plain', 'new.txt'), path.join(sub, 'new.txt')]) {
+      assert.equal(guard(h, policy(h, { root: base, access: 'edit' }), 'write_file', { Path: target }).decision, 'allow');
+    }
+  }
+});
+
+test('agy 逐层查写入路径时项目根一时读不了，受保护段名照样拦', (t) => {
+  const h = sandbox(t), linkType = process.platform === 'win32' ? 'junction' : 'dir', root = fs.realpathSync.native(h.cwd);
+  for (const dir of ['meta', 'plain']) fs.mkdirSync(path.join(root, dir));
+  // 写入目标最后落在普通目录里，只有写出的路径上看得到 .git。
+  fs.symlinkSync(path.join(root, 'meta'), path.join(root, '.git'), linkType);
+  fs.symlinkSync(path.join(root, 'plain'), path.join(root, 'meta', 'hooks'), linkType);
+  const fixture = h.write('flaky-realpath.mjs', `import fs from 'node:fs';
+const native = fs.realpathSync.native;
+let seen = 0;
+fs.realpathSync.native = (file, ...args) => {
+  if (file === ${JSON.stringify(root)} && ++seen > 1) throw Object.assign(new Error('synthetic'), { code: 'EIO' });
+  return native(file, ...args);
+};
+`);
+  h.env.NODE_OPTIONS = `--import=${pathToFileURL(fixture).href}`;
+  const target = path.join(root, '.git', 'hooks', 'new');
+  assert.deepEqual(guard(h, policy(h, { root, access: 'edit' }), 'write_file', { Path: target }), {
+    decision: 'deny', reason: `foreman guard: ${target} is in a protected folder (.git) that agy tasks may not change`,
+  });
+});
+
+test('agy 写入要新建很多层目录时，守卫查询真实路径的次数只随层数线性增长', (t) => {
+  const h = sandbox(t), count = path.join(h.home, 'realpath-count.txt');
+  const fixture = h.write('count-realpath.mjs', `import fs from 'node:fs';
+const native = fs.realpathSync.native;
+let calls = 0;
+fs.realpathSync.native = (...args) => { calls++; return native(...args); };
+if (process.argv[2] === '--check') process.on('exit', () => fs.writeFileSync(${JSON.stringify(count)}, String(calls)));
+`);
+  h.env.NODE_OPTIONS = `--import=${pathToFileURL(fixture).href}`;
+  const levels = 60, target = path.join(h.cwd, ...Array(levels).fill('d'), 'new.txt');
+  assert.deepEqual(guard(h, policy(h, { access: 'edit' }), 'write_file', { Path: target }), { decision: 'allow' });
+  // 查写入目标一遍、逐层查一遍，再加项目根和 foreman 自己的目录这些固定的几次；平方增长时会有一千多次。
+  const calls = Number(read(count));
+  assert.ok(calls > levels && calls < levels * 5, String(calls));
+});
+
 test('agy 的设置、foreman 的状态目录和运行记录在项目里也不能写', (t) => {
   const h = sandbox(t), reason = (target) => `foreman guard: ${target} is in agy's or foreman's own settings or run records, which agy tasks may not change`;
   const inState = path.join(h.home, '.claude', 'foreman', 'project'), inGemini = path.join(h.home, '.gemini', 'config');

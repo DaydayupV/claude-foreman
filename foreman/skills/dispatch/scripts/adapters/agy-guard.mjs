@@ -1,4 +1,4 @@
-// foreman 1.2.0 的 agy 守卫；正文 sha256: afc8783b69c12d350aeddb091424afd82330cd8491de92f6d74f382640204fce
+// foreman 1.2.0 的 agy 守卫；正文 sha256: a23460740bcb2d95088fba41a1af2e62914c3e8eda5c8ab8f3918a78ac60c866
 // 只依赖 Node 内置模块，复制到用户目录后仍可独立运行。
 import fs from 'node:fs';
 import os from 'node:os';
@@ -305,10 +305,15 @@ function decide(input, policy) {
     if (!writing) continue;
     if (owned.some((dir) => within(dir, target))) return deny(`${args.Path} is in agy's or foreman's own settings or run records, which agy tasks may not change`);
     if (inProject) {
-      // 真实路径、按两个项目根写出的路径、受保护入口指向的路径分别查段名，以免把不同路径的段拼成 skills 例外。
-      const written = [];
-      for (const base of [path.resolve(policy.root), root]) {
-        if (inside(base, normalized)) written.push(path.relative(base, normalized));
+      // 真实路径、写出的路径、受保护入口指向的路径分别查段名，以免把不同路径的段拼成 skills 例外。
+      // 写出的路径可能经过项目根或子目录的别名（macOS 的 /var 就是 /private/var 的链接），所以从盘符根往下逐层看真实位置在不在项目里，在的话后面的段照原样查。
+      const written = [], levels = [normalized];
+      while (path.dirname(levels[0]) !== levels[0]) levels.unshift(path.dirname(levels[0]));
+      let real = levels[0];
+      for (const dir of levels) {
+        // 这一层解析不了（还不存在、一时读不了）时，用上一层的真实位置接上这一段，不能跳过。每层只解析一次，路径很深时也不会拖到超时。
+        try { real = fs.realpathSync.native(dir); } catch { if (dir !== levels[0]) real = path.join(real, path.basename(dir)); }
+        if (within(root, real)) written.push(path.join(path.relative(root, real), path.relative(dir, normalized)));
       }
       const paths = [path.relative(root, target), ...written].map((relative) => relative.split(path.sep));
       for (const { name, dir, whole, capped } of guarded) {

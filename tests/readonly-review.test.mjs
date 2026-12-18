@@ -142,5 +142,20 @@ test('Windows review inherits the read-only sandbox and fails only if all comman
   assert.equal(result.status, 'failed');
   assert.ok(result.errors.some((error) => error.includes('0xC0000142')));
   const mixed = h.scenario({ last_message: review, steps: [...steps, command(1)] });
-  assert.equal(output(await h.bridge(taskArgs(h, 'review'), { env: mixed.env })).status, 'done');
+  const partial = output(await h.bridge(taskArgs(h, 'review'), { env: mixed.env }));
+  assert.equal(partial.status, 'done');
+  assert.ok(!partial.notes.some((note) => note.includes('0xC0000142')));
+});
+
+for (const mode of ['discuss', 'review']) test(`Windows ${mode} fails when every command fails to initialize, even with no sandbox configured`, { skip: process.platform !== 'win32' }, async (t) => {
+  const h = sandbox(t);
+  const steps = [{ event: { type: 'item.completed', item: { type: 'command_execution', exit_code: -1073741502, aggregated_output: '' } } }];
+  const result = output(await h.bridge(taskArgs(h, mode), { env: h.scenario({ last_message: mode === 'review' ? review : discussion, steps }).env }), 1);
+  assert.equal(result.status, 'failed');
+  assert.ok(result.errors.some((error) => error.includes('0xC0000142')));
+  // 执行任务和看图审查没配沙箱时不按这条判失败：它们可能用补丁工具改完了文件、用看图工具看完了图。
+  h.write('shot.png', 'synthetic image');
+  for (const [args, last_message] of [[taskArgs(h), report], [taskArgs(h, 'review', ['--target', 'visual', '--file', 'shot.png']), review]]) {
+    assert.equal(output(await h.bridge(args, { env: h.scenario({ last_message, steps }).env })).status, 'done');
+  }
 });
