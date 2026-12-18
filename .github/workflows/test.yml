@@ -1,0 +1,43 @@
+name: Tests
+
+on:
+  push:
+    branches: [main, 'ci/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: Package check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm run check
+
+  test:
+    name: ${{ matrix.os }} (${{ matrix.shard }}/3)
+    runs-on: ${{ matrix.os }}-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows, macos, ubuntu]
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      # The tests start many processes with time limits; hosted runners have few cores, so run fewer files at once than npm test does.
+      - run: node --import ./tests/helpers.mjs --test --test-concurrency=3 --test-shard=${{ matrix.shard }}/3 "tests/*.test.mjs"
