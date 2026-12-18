@@ -50,7 +50,7 @@ Where the text below says "a cell", "`seats`" or "`gap`", it means what is writt
 
 ## language
 
-The top-level `language` sets the language of foreman's instructions, messages, session reminders and web board: `"en"`, `"zh-CN"` or `"auto"` (follow the system). Only the user config counts; in a project config it is ignored, with a notice. `/foreman:setup` asks for it the first time and writes it; `language --set` changes it (see `references/cli.md`).
+The top-level `language` sets the language of foreman's instructions, messages, session reminders and web board: `"en"`, `"zh-Hans"` or `"auto"` (follow the system). Only the user config counts; in a project config it is ignored, with a notice. `/foreman:setup` asks for it the first time and writes it; `language --set` changes it (see `references/cli.md`).
 
 The `FOREMAN_LANG` environment variable overrides it. Without the key, for a config that exists but has never had a language chosen, foreman goes by the language `models.md` was created in (its default first heading); after that, and with `"auto"`, by the system language (`LC_ALL`, `LC_MESSAGES`, `LANG`, then the system locale; on Windows that's the regional format), and English if nothing tells. A value it can't read counts as `"auto"` and shows a warning. The labels in the terminal live view and `status` are English in both languages.
 

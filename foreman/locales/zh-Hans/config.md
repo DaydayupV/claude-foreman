@@ -2,7 +2,7 @@
 
 $ARGUMENTS
 
-1. 运行 `node "${CLAUDE_PLUGIN_ROOT}/skills/dispatch/scripts/cli.mjs" config --cwd "<当前项目目录>"`，查看实际生效的配置和配置文件路径。字段含义见 `${CLAUDE_PLUGIN_ROOT}/locales/zh-CN/references/config.md`。
+1. 运行 `node "${CLAUDE_PLUGIN_ROOT}/skills/dispatch/scripts/cli.mjs" config --cwd "<当前项目目录>"`，查看实际生效的配置和配置文件路径。字段含义见 `${CLAUDE_PLUGIN_ROOT}/locales/zh-Hans/references/config.md`。
 2. 没有参数时，用简短的中文表格向用户展示：
    - `summary.modules`：`default` 里讨论、执行、审查各三级和图像两格，每一格有哪些候选、谁是必选、什么模型和推理强度；带了 `--cwd` 时，`project_config.cells` 里的格子注明"项目配置改的"；`image_configured` 为 `false` 时，图像两格注明"还没配置"，不说成关掉；
    - `summary.agents` 和 `agents_status`：有哪些协作方、各用在哪几格，API 协作方的 key 是否已设置；

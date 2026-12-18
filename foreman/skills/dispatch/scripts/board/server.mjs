@@ -387,7 +387,7 @@ async function main() {
         try { html = fs.readFileSync(path.join(here, 'index.html'), 'utf8'); }
         catch (e) { if (e.code !== 'ENOENT') throw e; html = '<!doctype html><title>Foreman board</title><p>Board page is not built yet.</p>'; }
         const { language, locale } = resolveLanguage({ configFile });
-        html = html.replace(/<html lang="(?:zh-CN|en)">/, `<html lang="${locale}">`)
+        html = html.replace(/<html lang="(?:zh-Hans|en)">/, `<html lang="${locale}">`)
           .replace(/window\.__LANG__ = '(?:zh|en)';/, `window.__LANG__ = '${language}';`)
           .replace("window.__BOARD_MODE__ = 'live';", `window.__BOARD_MODE__ = '${replayMode ? 'replay' : 'live'}';`)
           .replace("window.__BOARD_BUILD__ = '';", `window.__BOARD_BUILD__ = '${build}';`);

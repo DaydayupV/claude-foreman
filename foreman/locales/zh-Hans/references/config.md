@@ -50,7 +50,7 @@
 
 ## language
 
-顶层的 `language` 决定 foreman 的说明、提示、会话开始的提醒和网页看板用哪种语言：`"en"`、`"zh-CN"` 或 `"auto"`（跟随系统）。只认用户配置，写在项目配置里不生效，会有提示。`/foreman:setup` 第一次运行时会问并写进去，之后用 `language --set` 改（见 `references/cli.md`）。
+顶层的 `language` 决定 foreman 的说明、提示、会话开始的提醒和网页看板用哪种语言：`"en"`、`"zh-Hans"` 或 `"auto"`（跟随系统）。只认用户配置，写在项目配置里不生效，会有提示。`/foreman:setup` 第一次运行时会问并写进去，之后用 `language --set` 改（见 `references/cli.md`）。
 
 环境变量 `FOREMAN_LANG` 会盖过它。没写这一项、配置文件又已经存在（还没选过语言）时，按 `models.md` 当初生成时的语言（看它默认的第一行标题）；再往后，以及写了 `"auto"` 时，按系统语言（`LC_ALL`、`LC_MESSAGES`、`LANG`，再看系统区域；Windows 上是区域格式），都看不出来就用英文。认不出的值按 `"auto"` 处理，并给一条警告。终端实时查看和 `status` 里的标签两种语言都是英文。
 

@@ -110,7 +110,7 @@ foreman 主要在 Claude 桌面版的 Code 页里开发和测试，在那里每�
 foreman 是一个插件，有英文和中文（简体）两种语言。两种语言的命令一样（`/foreman:setup`、`/foreman:run` 等），语言决定 foreman 的说明、提示、会话开始的提醒和网页看板用哪种文字。终端实时查看和 `status` 里的标签两种语言都是英文。
 
 - 第一次运行 `/foreman:setup` 时会问你用哪种语言。以后随时可以用 `/foreman:setup English`、`/foreman:setup 中文` 或 `/foreman:setup 跟随系统` 改。
-- 选择写在用户配置顶层的 `language`：`"en"`、`"zh-CN"` 或 `"auto"`（跟随系统）。对所有项目都生效，项目配置改不了它。
+- 选择写在用户配置顶层的 `language`：`"en"`、`"zh-Hans"` 或 `"auto"`（跟随系统）。对所有项目都生效，项目配置改不了它。
 - 还没选的时候，foreman 按能看出来的依据定：从 1.x 升级上来的，看模型特长文档当初是用哪种语言生成的；否则看系统语言（Windows 上看区域格式）；都看不出来就用英文。没选之前，每次会话开始会有一句简短提示。
 - 环境变量 `FOREMAN_LANG` 会盖过这个设置，测试时方便用。
 
@@ -270,7 +270,7 @@ flowchart TD
 - 默认 Claude Code 把"模型 → 角色"的分配写在回复里，注明每个角色对应议题的哪一点，然后开始；把 `dispatch.confirm.roles` 设成 `"ask"`，就会先弹窗请你确认。
 - 角色只决定一个模型重点看什么，结论照样按证据来，几个角色意见一致也不算多了证据。
 
-自定义角色写在[偏好文件](#偏好文件)里；完整的角色表在 [references/roles.md](../foreman/locales/zh-CN/references/roles.md)。
+自定义角色写在[偏好文件](#偏好文件)里；完整的角色表在 [references/roles.md](../foreman/locales/zh-Hans/references/roles.md)。
 
 ### 出图
 
@@ -281,7 +281,7 @@ flowchart TD
 - **交付前检查**：Claude Code 看对照拼图、自己截图，动画还会完整播放一遍，检查有没有闪烁。
 - **做不了的**：像素画、精确像素尺寸、大约 157 万像素以上的大图，以及大幅转身或换视角。
 
-`dispatch.confirm.image` 设成 `"auto"` 时，Claude Code 按你的要求选路线（没说就用推荐的那条），在回复里写明后直接开始。完整流程见 [references/image.md](../foreman/locales/zh-CN/references/image.md)，`assets` 命令见 [references/assets-cli.md](../foreman/locales/zh-CN/references/assets-cli.md)。
+`dispatch.confirm.image` 设成 `"auto"` 时，Claude Code 按你的要求选路线（没说就用推荐的那条），在回复里写明后直接开始。完整流程见 [references/image.md](../foreman/locales/zh-Hans/references/image.md)，`assets` 命令见 [references/assets-cli.md](../foreman/locales/zh-Hans/references/assets-cli.md)。
 
 ## 实时查看和网页看板
 
@@ -296,7 +296,7 @@ flowchart TD
 - 任务结束后画面留在屏幕上，写着用时、改动、token 用量和费用。加 `--verbose` 能看到全部细节，包括原始推理和命令输出。
 - 一个新对话第一次打开时，会先放几秒启动动画（模型的像素头像和一两句玩笑），按任意键跳过，`dispatch.intro: false` 关掉。
 
-完整的画面说明见 [references/watch.md](../foreman/locales/zh-CN/references/watch.md)。
+完整的画面说明见 [references/watch.md](../foreman/locales/zh-Hans/references/watch.md)。
 
 ### 网页看板
 
@@ -309,7 +309,7 @@ flowchart TD
 - **看板链接要当密码看待**：本机任何人拿到链接，都能在服务运行时打开看板。想换一个地址，先用 `node <插件的 scripts 目录>/cli.mjs board --stop` 关掉服务，再删掉运行记录目录里的 `board.address.json`。
 - 需要较新的浏览器（Chrome 或 Edge 111、Firefox 113、Safari 16.2 及以上），服务加标签页大约占 200 MB 内存；内存紧张的电脑上，`/foreman:setup` 会建议关着。
 
-回放已结束的对话来排查问题，见 [references/cli.md](../foreman/locales/zh-CN/references/cli.md) 里的 `board` 一节。
+回放已结束的对话来排查问题，见 [references/cli.md](../foreman/locales/zh-Hans/references/cli.md) 里的 `board` 一节。
 
 ## 协作方
 
@@ -403,7 +403,7 @@ Codex 装好就能做执行任务。opencode、pi、agy 和 CodeBuddy 要你在�
 - **agy** 把 `--add-dir` 加的目录当成只读；项目包含、或者本身就在你主目录下的 `.gemini` 或 `.claude`、foreman 的状态目录、运行记录目录里面时，不给它派执行任务。
 - **CodeBuddy** 在你的 CodeBuddy 用户设置里有 `permissions.deny` 或 `permissions.ask` 规则时，不接 `edit` 档的活。
 
-各家完整的规则见 [references/config.md](../foreman/locales/zh-CN/references/config.md)。
+各家完整的规则见 [references/config.md](../foreman/locales/zh-Hans/references/config.md)。
 
 ## 配置
 
@@ -417,7 +417,7 @@ Codex 装好就能做执行任务。opencode、pi、agy 和 CodeBuddy 要你在�
 | 项目偏好 | `<项目目录>/.claude/foreman.md` | 只管这个项目，和用户偏好冲突时以它为准 | 同上 |
 | 模型特长文档 | `~/.claude/foreman/models.md` | 各模型擅长什么、有什么短处，见[模型特长文档](#模型特长文档) | 同上 |
 
-`FOREMAN_CONFIG` 环境变量指向别的用户配置时，用户偏好和模型特长文档也放在那个文件所在的目录里。这些文件都可以直接改，也可以跟 Claude Code 说"用 `/foreman:config` 把复杂任务改成 ultra"这样的话。每一项设置的说明都在 [references/config.md](../foreman/locales/zh-CN/references/config.md)。
+`FOREMAN_CONFIG` 环境变量指向别的用户配置时，用户偏好和模型特长文档也放在那个文件所在的目录里。这些文件都可以直接改，也可以跟 Claude Code 说"用 `/foreman:config` 把复杂任务改成 ultra"这样的话。每一项设置的说明都在 [references/config.md](../foreman/locales/zh-Hans/references/config.md)。
 
 ### 配置的结构
 
@@ -595,7 +595,7 @@ Codex 装好就能做执行任务。opencode、pi、agy 和 CodeBuddy 要你在�
 }
 ```
 
-Claude Code 每次派活都按你写的场景路由挑场景，并说明依据的是哪一条。场景里没写的格子沿用 `default`。用户配置里一定要有 `default`；项目配置可以只写场景块，没写到的部分沿用用户配置。细节见 [references/config.md](../foreman/locales/zh-CN/references/config.md) 的"场景"。
+Claude Code 每次派活都按你写的场景路由挑场景，并说明依据的是哪一条。场景里没写的格子沿用 `default`。用户配置里一定要有 `default`；项目配置可以只写场景块，没写到的部分沿用用户配置。细节见 [references/config.md](../foreman/locales/zh-Hans/references/config.md) 的"场景"。
 
 ### 偏好文件
 
@@ -613,7 +613,7 @@ Claude Code 每次派活都按你写的场景路由挑场景，并说明依据�
 - 性能和可维护性互相拉扯的讨论用多角色模式。
 ```
 
-偏好能改变做事的方式，但改不了插件的硬规则：必选、材料能不能发给某一家、讨论和审查只读、需要弹窗确认的事、每一级的席位数，都照配置来。多角色讨论的自定义角色也写在这里（写法见 [references/roles.md](../foreman/locales/zh-CN/references/roles.md) 的"自定义角色"）。
+偏好能改变做事的方式，但改不了插件的硬规则：必选、材料能不能发给某一家、讨论和审查只读、需要弹窗确认的事、每一级的席位数，都照配置来。多角色讨论的自定义角色也写在这里（写法见 [references/roles.md](../foreman/locales/zh-Hans/references/roles.md) 的"自定义角色"）。
 
 ### 模型特长文档
 
@@ -636,7 +636,7 @@ Claude Code 每次派活都按你写的场景路由挑场景，并说明依据�
 - **Claude Code 怎么用它**：一格有几个候选时，按擅长和短处挑；把选中模型的短处变成任务说明里具体的提醒（比如对写代码偏防御的模型，写"只在任务说明要求的地方加兜底"）；验收时重点看这些短处，按某条短处删改了东西时，会在汇报里写一句；权衡审查和讨论意见时，也会考虑各个模型的习惯。
 - **它是参考，不是结论**：意见成不成立，照样对照代码和证据核实；习惯只影响采纳多少，风险确实存在的加固建议照样全部采纳。它和 LiveBench 档位说法不一致时，以它为准。Claude Code 发现某个模型反复犯同一类错误时，会建议你补一句。
 
-匹配规则见 [references/config.md](../foreman/locales/zh-CN/references/config.md) 的"模型特长文档"。
+匹配规则见 [references/config.md](../foreman/locales/zh-Hans/references/config.md) 的"模型特长文档"。
 
 ## 安全和隐私
 
@@ -712,7 +712,7 @@ foreman 主要在 Windows 上的 Claude 桌面版里开发和测试（包括 Mic
 
 ## 开发
 
-- skill 说明有两种语言：每个 `foreman/skills/<skill>/SKILL.md` 是一个很短的英文入口，说明正文是 `foreman/locales/en/<skill>.md` 和 `foreman/locales/zh-CN/<skill>.md`，`references/` 在它们旁边。改说明时两种语言在同一次改动里一起改。`node tools/check-package.mjs` 检查两套的文件一致、两套提示文字的键对得上、网页看板页面是最新构建、旧包名已经清掉。
+- skill 说明有两种语言：每个 `foreman/skills/<skill>/SKILL.md` 是一个很短的英文入口，说明正文是 `foreman/locales/en/<skill>.md` 和 `foreman/locales/zh-Hans/<skill>.md`，`references/` 在它们旁边。改说明时两种语言在同一次改动里一起改。`node tools/check-package.mjs` 检查两套的文件一致、两套提示文字的键对得上、网页看板页面是最新构建、旧包名已经清掉。
 - 测试：`npm test`，不用装任何依赖，见 [tests/README.md](../tests/README.md)。
 - 给用户看的文字和发给协作方的提示都在 `messages.mjs` 里，中英文各一套，用哪一套由 `scripts/language.mjs` 判断。`skills/dispatch/schemas/` 下的三个报告 schema 只有英文。
 - 模型数据：档位在 `scripts/model-tiers.json`（每次发版前用 `tools/import-livebench.mjs` 从 LiveBench 导入），模型身份和别名在 `scripts/models.json`，价格在 `scripts/prices.json`。

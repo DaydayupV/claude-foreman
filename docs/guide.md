@@ -110,7 +110,7 @@ It then writes the config, creates or fills in your [model notes](#model-notes),
 foreman is one plugin in two languages, English and Chinese (简体中文). The commands are the same in both (`/foreman:setup`, `/foreman:run` and so on); the language decides what foreman's instructions, messages, session reminders and web board are written in. The labels in the terminal live view and `status` are English in both.
 
 - The first `/foreman:setup` asks which language to use. Change it any time with `/foreman:setup English`, `/foreman:setup 中文` or `/foreman:setup follow the system`.
-- The choice is `language` at the top of your user config: `"en"`, `"zh-CN"` or `"auto"` (follow the system). It applies to every project; a project config can't change it.
+- The choice is `language` at the top of your user config: `"en"`, `"zh-Hans"` or `"auto"` (follow the system). It applies to every project; a project config can't change it.
 - Until you choose, foreman goes by what it can tell: after an upgrade from 1.x, the language your model notes were created in; otherwise your system's language (on Windows, the regional format); English if neither tells. A short notice at the start of each session says so until you choose.
 - The `FOREMAN_LANG` environment variable overrides the setting, which is handy for testing.
 
@@ -712,7 +712,7 @@ The old config and preferences files are kept; delete them yourself once everyth
 
 ## Development
 
-- Skill instructions come in two languages: each `foreman/skills/<skill>/SKILL.md` is a short English entry, and the instructions themselves are `foreman/locales/en/<skill>.md` and `foreman/locales/zh-CN/<skill>.md`, with `references/` next to them. Change both languages in the same change. `node tools/check-package.mjs` checks that the two sets have the same files, the message tables match, the web board page is up to date and the old package name is gone.
+- Skill instructions come in two languages: each `foreman/skills/<skill>/SKILL.md` is a short English entry, and the instructions themselves are `foreman/locales/en/<skill>.md` and `foreman/locales/zh-Hans/<skill>.md`, with `references/` next to them. Change both languages in the same change. `node tools/check-package.mjs` checks that the two sets have the same files, the message tables match, the web board page is up to date and the old package name is gone.
 - Tests: `npm test`, with nothing to install; see [tests/README.md](../tests/README.md).
 - Text shown to users and sent to agents lives in `messages.mjs`, in a Chinese and an English set; `scripts/language.mjs` works out which one applies. The three report schemas in `skills/dispatch/schemas/` are English only.
 - Model data: tiers in `scripts/model-tiers.json` (imported from LiveBench with `tools/import-livebench.mjs` before each release), identities and aliases in `scripts/models.json`, prices in `scripts/prices.json`.

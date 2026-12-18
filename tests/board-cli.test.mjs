@@ -61,7 +61,7 @@ test('board 后台启动后可复用，支持当前对话与显式对话，并�
     assert.deepEqual(english, { enabled: true, url: first.url, started: false });
     assert.deepEqual(json(lockFile), lock);
     const html = await (await fetch(first.url)).text();
-    assert.ok(html.includes('<html lang="zh-CN">'));
+    assert.ok(html.includes('<html lang="zh-Hans">'));
     assert.ok(html.includes("window.__LANG__ = 'zh';"));
     assert.ok(html.includes("window.__BOARD_MODE__ = 'live';"));
   } finally {

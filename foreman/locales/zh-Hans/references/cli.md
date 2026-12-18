@@ -36,7 +36,7 @@ node "<脚本路径>" assets <template|cut|check|diff|layers|patch|trace|capture
 - 用户点名要某个推理强度（比如"用 ultra 跑"）时，照常写 `--level`，再加 `--effort <强度>`：它只换推理强度，协作方还是按格子选。
 - 用户点名要某个模型时，加 `--model <模型>`。只能换同一个提供方的模型：`codex cli` 和 `api` 协作方可以换成任意模型，`opencode cli` 和 `pi cli` 的新模型要和原来的有同一个 `提供方/` 前缀；换了模型的结果标 `model_overridden`。
 - 交给谁、模型、推理强度、沙箱、审批、超时由配置文件决定；Codex 没有配置的项沿用它自己的 `~/.codex/config.toml`。拿不准当前设置时先运行 `config --cwd "<项目目录>"`。
-- `language` 输出当前生效的语言、依据和正文所在的目录（加 `--json` 输出 JSON）。`language --set <en|zh-CN|auto>` 把它写进用户配置，和其他写配置的命令一样加锁、备份、写完核对（加 `--no-backup` 不备份；加 `--json` 时输出的 `backup` 是备份路径）；还没有配置文件时先生成完整的首次配置。`rename-commands [--cwd "<项目目录>"] [--write]` 列出用户偏好、模型特长文档和项目偏好里的旧命令名 `/foreman-en:`；加 `--write` 时每个文件先备份，再改成 `/foreman:`。
+- `language` 输出当前生效的语言、依据和正文所在的目录（加 `--json` 输出 JSON）。`language --set <en|zh-Hans|auto>` 把它写进用户配置，和其他写配置的命令一样加锁、备份、写完核对（加 `--no-backup` 不备份；加 `--json` 时输出的 `backup` 是备份路径）；还没有配置文件时先生成完整的首次配置。`rename-commands [--cwd "<项目目录>"] [--write]` 列出用户偏好、模型特长文档和项目偏好里的旧命令名 `/foreman-en:`；加 `--write` 时每个文件先备份，再改成 `/foreman:`。
 - `plan`、`submit`、`status --plan` 的检查和输出见下面一节；`judge` 和 `stats` 见最后一节。
 
 ## check

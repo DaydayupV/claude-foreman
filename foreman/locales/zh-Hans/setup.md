@@ -2,7 +2,7 @@
 
 $ARGUMENTS
 
-脚本路径是 `${CLAUDE_PLUGIN_ROOT}/skills/dispatch/scripts/cli.mjs`。配置的写法见 `${CLAUDE_PLUGIN_ROOT}/locales/zh-CN/references/config.md`，动手改配置前先读它。
+脚本路径是 `${CLAUDE_PLUGIN_ROOT}/skills/dispatch/scripts/cli.mjs`。配置的写法见 `${CLAUDE_PLUGIN_ROOT}/locales/zh-Hans/references/config.md`，动手改配置前先读它。
 
 **怎么问用户**（本说明里所有"问"都照这几条）：
 - 用主持方自己的提问方式，Claude Code 里是弹窗（AskUserQuestion）；没有提问工具时，在正文里列出问题和选项，等用户回答。
@@ -28,7 +28,7 @@ $ARGUMENTS
 ## 步骤
 
 **先定语言**（第 1 步之前）：运行 `node "<脚本路径>" language --json`，看 `setting`。
-- `setting` 为 `null`（还没选过，现在的语言是按 `source` 自动判断的）：先弹窗问一次。问题用英文和中文各写一遍（英文在前），比如"Which language should foreman use? / foreman 用哪种语言？"；选项三个："English"、"简体中文"、"跟随系统"（描述写明系统现在识别成哪种语言；Windows 上看的是区域格式，不一定是界面语言）。用户级 Claude Code 设置（`CLAUDE_CONFIG_DIR` 或 `~/.claude` 下的 `settings.json`）写了 `language`、看得出是中文或英文时，推荐它对应的那一项；否则推荐现在生效的那一项。选完运行 `language --set <en | zh-CN | auto> --no-backup`（第 7 步改配置时照常备份，这里不另留一份）。选的语言和这份说明不同时，改读另一种语言的 setup 说明，从第 1 步接着做，之后的回复都用新语言。
+- `setting` 为 `null`（还没选过，现在的语言是按 `source` 自动判断的）：先弹窗问一次。问题用英文和中文各写一遍（英文在前），比如"Which language should foreman use? / foreman 用哪种语言？"；选项三个："English"、"简体中文"、"跟随系统"（描述写明系统现在识别成哪种语言；Windows 上看的是区域格式，不一定是界面语言）。用户级 Claude Code 设置（`CLAUDE_CONFIG_DIR` 或 `~/.claude` 下的 `settings.json`）写了 `language`、看得出是中文或英文时，推荐它对应的那一项；否则推荐现在生效的那一项。选完运行 `language --set <en | zh-Hans | auto> --no-backup`（第 7 步改配置时照常备份，这里不另留一份）。选的语言和这份说明不同时，改读另一种语言的 setup 说明，从第 1 步接着做，之后的回复都用新语言。
 - `setting` 已经有值：不问，在 ⑥ 的总结里写一句当前语言和改法。
 - `source` 为 `env` 时，语言由环境变量 `FOREMAN_LANG` 决定，配置里的选择不起作用：问之前先告诉用户，选完提醒去掉这个变量。
 

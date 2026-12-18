@@ -20,19 +20,23 @@ const backups = (file) => fs.readdirSync(path.dirname(file)).filter((name) => na
 test('语言归一化接受规范值和地区别名', () => {
   for (const [want, values] of Object.entries({
     en: ['en', 'EN', 'en-US', 'en_gb', ' English '],
-    'zh-CN': ['zh-CN', 'ZH', 'zh_TW', 'ZH-Hant', 'Chinese', '中文', '简体中文'],
+    'zh-Hans': ['zh-Hans', 'zh-CN', 'zh-SG', 'ZH', 'zh_TW', 'ZH-Hant', 'Chinese', '中文', '简体中文'],
     auto: ['auto', 'AUTO'],
   })) for (const value of values) assert.equal(normalizeLanguage(value), want, value);
   for (const value of [null, 1, {}, '', 'fr', 'en-??', 'zh-', 'english-us']) assert.equal(normalizeLanguage(value), null, String(value));
-  assert.equal(normalizeLanguage('zh-Hant-TW'), 'zh-CN');
+  assert.equal(normalizeLanguage('zh-Hant-TW'), 'zh-Hans');
 });
 
 test('用户语言和新旧环境变量按优先级生效', async (t) => {
   const h = languageSandbox(t);
   h.config({ language: 'zh_TW' });
-  assert.deepEqual(resolve(h), { setting: 'zh-CN', language: 'zh', locale: 'zh-CN', source: 'config', detail: h.userConfig, invalid: false });
+  assert.deepEqual(resolve(h), { setting: 'zh-Hans', language: 'zh', locale: 'zh-Hans', source: 'config', detail: h.userConfig, invalid: false });
+  // 1.4 写进配置的是 zh-CN，升级后照样用中文。
+  h.config({ language: 'zh-CN' });
+  assert.equal(resolve(h).locale, 'zh-Hans'); assert.equal(resolve(h).source, 'config');
+  h.config({ language: 'zh_TW' });
   const env = { ...h.env, FOREMAN_LANG: 'english', CODEX_BRIDGE_LANG: 'zh' };
-  assert.deepEqual(resolve(h, env), { setting: 'zh-CN', language: 'en', locale: 'en', source: 'env', detail: 'FOREMAN_LANG', invalid: false });
+  assert.deepEqual(resolve(h, env), { setting: 'zh-Hans', language: 'en', locale: 'en', source: 'env', detail: 'FOREMAN_LANG', invalid: false });
   const r = await h.bridge(['language', '--json'], { env: { CODEX_BRIDGE_LANG: 'en' } });
   assert.equal(output(r).detail, 'CODEX_BRIDGE_LANG');
   assert.ok(r.stderr.includes(MESSAGES.en.legacyEnv('CODEX_BRIDGE_LANG', 'FOREMAN_LANG')));
@@ -40,7 +44,7 @@ test('用户语言和新旧环境变量按优先级生效', async (t) => {
 
 test('升级时缺键看模型笔记标题，auto 和无效值都走系统区域', (t) => {
   const h = languageSandbox(t), models = path.join(path.dirname(h.userConfig), 'models.md');
-  for (const [lang, locale] of [['zh', 'zh-CN'], ['en', 'en']]) {
+  for (const [lang, locale] of [['zh', 'zh-Hans'], ['en', 'en']]) {
     write(models, `\uFEFF\r\n \r\n${MESSAGES[lang].modelNotes.header}`);
     assert.deepEqual(resolve(h), { setting: null, language: lang, locale, source: 'models', detail: models, invalid: false });
   }
@@ -58,12 +62,12 @@ test('升级时缺键看模型笔记标题，auto 和无效值都走系统区域
 test('系统区域依次查 LC_ALL、LC_MESSAGES、LANG、Intl，最后默认英文', (t) => {
   const h = languageSandbox(t, { config: false });
   const env = { LC_ALL: 'zh_TW.UTF-8', LC_MESSAGES: 'fr_FR', LANG: 'en_US.UTF-8' };
-  assert.equal(resolve(h, env).locale, 'zh-CN');
+  assert.equal(resolve(h, env).locale, 'zh-Hans');
   assert.equal(resolve(h, { ...env, LC_ALL: ' ' }).detail, 'LC_MESSAGES=fr_FR');
   assert.equal(resolve(h, { ...env, LC_ALL: 'POSIX', LC_MESSAGES: '', LANG: 'zh-Hant' }).detail, 'LANG=zh-Hant');
   const intl = t.mock.method(Intl, 'DateTimeFormat', () => ({ resolvedOptions: () => ({ locale: 'zh-Hant-TW' }) }));
   assert.deepEqual(resolve(h, { LC_ALL: '', LC_MESSAGES: 'POSIX', LANG: 'C.UTF-8' }), {
-    setting: null, language: 'zh', locale: 'zh-CN', source: 'system', detail: 'Intl zh-Hant-TW', invalid: false,
+    setting: null, language: 'zh', locale: 'zh-Hans', source: 'system', detail: 'Intl zh-Hant-TW', invalid: false,
   });
   intl.mock.mockImplementation(() => ({ resolvedOptions: () => ({}) }));
   assert.deepEqual(resolve(h, {}), { setting: null, language: 'en', locale: 'en', source: 'default', detail: null, invalid: false });
@@ -84,19 +88,19 @@ test('language 只读且用绝对正文目录，旧配置留待正常加载迁�
 
 test('旧式配置迁移后保留 language，项目 language 有专门的忽略提示', async (t) => {
   const h = languageSandbox(t);
-  write(h.userConfig, { auto_dispatch: true, language: 'zh-CN', agents: {}, modules: { default: {} } });
+  write(h.userConfig, { auto_dispatch: true, language: 'zh-Hans', agents: {}, modules: { default: {} } });
   const project = h.write('.claude/foreman.json', { language: 'en' });
   const r = await h.bridge(['config', '--cwd', h.cwd]), cfg = output(r);
-  assert.equal(json(h.userConfig).language, 'zh-CN');
+  assert.equal(json(h.userConfig).language, 'zh-Hans');
   assert.equal(Object.hasOwn(json(h.userConfig), 'auto_dispatch'), false);
-  assert.deepEqual(cfg.language, { setting: 'zh-CN', language: 'zh-CN', source: 'config' });
+  assert.deepEqual(cfg.language, { setting: 'zh-Hans', language: 'zh-Hans', source: 'config' });
   assert.deepEqual(cfg.summary.warnings.filter((w) => w.kind.startsWith('project_')), [
     { kind: 'project_language_ignored', file: project, message: MESSAGES.zh.projectLanguageIgnored(project) },
   ]);
   assert.ok(r.stderr.includes(MESSAGES.zh.projectLanguageIgnored(project)));
 });
 
-for (const [language, locale, LC_ALL] of [['en', 'en', 'en_GB.UTF-8'], ['zh', 'zh-CN', 'zh_CN.UTF-8']]) {
+for (const [language, locale, LC_ALL] of [['en', 'en', 'en_GB.UTF-8'], ['zh', 'zh-Hans', 'zh_CN.UTF-8']]) {
   test(`config / check 报告语言和迁移提示 (${language})`, async (t) => {
     const h = languageSandbox(t), m = MESSAGES[language];
     h.env.LC_ALL = LC_ALL;
@@ -126,17 +130,17 @@ test('language --set 只替换顶层语言值，保持 BOM、CRLF 和其他原�
   const original = `\uFEFF{\r\n\t"agents" : {"language":"nested"},\r\n\t"la\\u006eguage"\t:\t${oldValue}  ,\r\n\t"custom": 1e2\r\n}\r\n`;
   write(h.userConfig, original);
   const set = output(await h.bridge(['language', '--set', 'ZH_Hant', '--json']));
-  assert.equal(set.locale, 'zh-CN');
-  assert.equal(set.setting, 'zh-CN');
+  assert.equal(set.locale, 'zh-Hans');
+  assert.equal(set.setting, 'zh-Hans');
   assert.equal(set.source, 'config');
-  assert.equal(read(h.userConfig), original.replace(oldValue, '"zh-CN"'));
+  assert.equal(read(h.userConfig), original.replace(oldValue, '"zh-Hans"'));
   const files = backups(h.userConfig);
   assert.equal(files.length, 1);
   assert.equal(read(files[0]), original);
   assert.equal(set.backup, files[0]);
   const plain = await h.bridge(['language', '--set', 'Chinese']);
   assert.equal(plain.code, 0, plain.stderr);
-  assert.equal(plain.stdout.trim(), `foreman language: zh-CN (chosen in your config) · instructions: ${instructionsDir('zh-CN')}`);
+  assert.equal(plain.stdout.trim(), `foreman language: zh-Hans (chosen in your config) · instructions: ${instructionsDir('zh-Hans')}`);
   assert.deepEqual(backups(h.userConfig), files);
 });
 
@@ -160,7 +164,7 @@ test('首次 language --set 初始化完整 starter 配置并执行工具探测'
 test('同一看板用 --config 读取新语言，旧链接的 lang 不影响页面', async (t) => {
   const h = languageSandbox(t);
   h.config({ language: 'en' });
-  const config = write(path.join(h.home, 'custom', 'config.json'), { language: 'zh-CN' });
+  const config = write(path.join(h.home, 'custom', 'config.json'), { language: 'zh-Hans' });
   fs.mkdirSync(h.runs, { recursive: true });
   const child = h.start(path.join(ROOT, 'foreman/skills/dispatch/scripts/board/server.mjs'), ['--runs', h.runs, '--config', config]);
   const address = await poll(() => /board: (http:\/\/\S+)/.exec(child.stdout)?.[1], '看板开始监听');
@@ -168,7 +172,7 @@ test('同一看板用 --config 读取新语言，旧链接的 lang 不影响页�
   link.searchParams.set('lang', 'en');
   const page = async () => (await fetch(link)).text();
   const first = await page();
-  assert.ok(first.includes('<html lang="zh-CN">') && first.includes("window.__LANG__ = 'zh';"));
+  assert.ok(first.includes('<html lang="zh-Hans">') && first.includes("window.__LANG__ = 'zh';"));
   write(config, { language: 'en' });
   link.searchParams.set('lang', 'zh');
   const second = await page();
@@ -187,10 +191,10 @@ test('会话提醒把语言标记和压缩提示放最前，双语通知合并�
   const result = output(await h.hook('session-reminder.mjs', event));
   const context = result.hookSpecificOutput.additionalContext;
   const [marker, compact, hint] = context.split('\n', 3);
-  assert.equal(marker, `foreman language: zh-CN · instructions: ${instructionsDir('zh-CN')}${path.sep}`);
+  assert.equal(marker, `foreman language: zh-Hans · instructions: ${instructionsDir('zh-Hans')}${path.sep}`);
   assert.equal(compact, MESSAGES.zh.sessionCompact);
-  const english = MESSAGES.en.sessionLanguage('zh-CN', MESSAGES.en.languageSource('models'));
-  const chinese = MESSAGES.zh.sessionLanguage('zh-CN', MESSAGES.zh.languageSource('models'));
+  const english = MESSAGES.en.sessionLanguage('zh-Hans', MESSAGES.en.languageSource('models'));
+  const chinese = MESSAGES.zh.sessionLanguage('zh-Hans', MESSAGES.zh.languageSource('models'));
   assert.equal(hint, chinese);
   assert.ok(context.length > 10000);
   assert.equal(result.systemMessage, [english, chinese, MESSAGES.en.warnLegacyPlugin, MESSAGES.zh.warnLegacyPlugin].join('\n'));
@@ -240,7 +244,7 @@ test('rename-commands 预览三个文件的行号，写入时逐个备份', asyn
 test('models.md 默认标题和 messages.mjs 的标题一致', async () => {
   const { MODEL_NOTES_TITLES } = await import('../foreman/skills/dispatch/scripts/language.mjs');
   const { MESSAGES } = await import('../foreman/skills/dispatch/scripts/messages.mjs');
-  assert.equal(MODEL_NOTES_TITLES['zh-CN'], MESSAGES.zh.modelNotes.header.split('\n', 1)[0]);
+  assert.equal(MODEL_NOTES_TITLES['zh-Hans'], MESSAGES.zh.modelNotes.header.split('\n', 1)[0]);
   assert.equal(MODEL_NOTES_TITLES.en, MESSAGES.en.modelNotes.header.split('\n', 1)[0]);
 });
 
