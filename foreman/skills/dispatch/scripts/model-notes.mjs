@@ -63,12 +63,12 @@ function fits(term, name) {
 // 一个标题可以并列几个模型（中英文逗号、顿号隔开）；括号里的备注（里面的逗号也一样）、反引号和标题末尾的 # 不算。
 const headingTerms = (heading) => heading.replace(/\s+#+\s*$/, '').replace(/[（(][^（()）]*[）)]/g, '').split(/[（(]/, 1)[0]
   .split(/[,，、]/).map((part) => part.replace(/`/g, '').trim()).filter(Boolean);
-// 默认版本里的行：LiveBench 那一行、空着的擅长和短处，以及原样没改的插件默认判断（两种语言都算）。
-const DEFAULT_LINES = new Set(Object.values(MESSAGES).flatMap(({ modelNotes: t }) => [
-  t.defaultLine(t.strengths, t.hostStrengths),
-  ...t.defaults.flatMap((d) => [[t.strengths, d.strengths], [t.weaknesses, d.weaknesses], [t.strengths, d.host]]
-    .filter(([, text]) => text).map(([label, text]) => t.defaultLine(label, text))),
-]));
+// 默认版本里的行：LiveBench 那一行、空着的擅长和短处，以及原样没改的插件默认判断（两种语言、这一版和上一版的都算）。
+const DEFAULT_LINES = new Set(Object.values(MESSAGES).flatMap(({ modelNotes: t }) => {
+  const lines = (list, date) => [{ strengths: t.hostStrengths }, ...list].flatMap((d) => [[t.strengths, d.strengths], [t.weaknesses, d.weaknesses]]
+    .filter(([, text]) => text).map(([label, text]) => t.defaultLine(label, text, date)));
+  return [...lines(t.defaults), ...lines(t.formerDefaults, '2026-11')];
+}));
 
 function notesStatus(file, content, models) {
   const placeholder = /^(?:-\s+)?(?:LiveBench(?:[：:]|（| \()|(?:擅长：|短处：|Strengths:|Weaknesses:)$)/;
@@ -95,10 +95,10 @@ function section(id, names, hostId) {
   const weaknesses = M.list(rating.weaknesses.map(({ dim, level }) => M.dimNames[dim] + (level === 'very_weak' ? t.veryWeak : '')));
   const liveBench = rating.rated ? t.liveBench(rating.checked, M.tierNames[rating.tier], strengths, weaknesses) : t.notRated;
   const preset = t.defaults.find(({ terms }) => terms.some((term) => [...names].some((name) => fits(term, name))));
-  // Claude 当主持方时，擅长里带上插件以前固定的分工（界面视觉定稿、给人读的文字）
+  // 没有默认判断的 Claude 当主持方时，擅长写插件以前固定的分工（界面视觉定稿、给人读的文字）
   const host = id === hostId && modelInfo(id).family === 'claude';
   const line = (label, text) => text ? t.defaultLine(label, text) : label;
-  return [t.heading(id), liveBench, line(t.strengths, host ? preset?.host ?? t.hostStrengths : preset?.strengths),
+  return [t.heading(id), liveBench, line(t.strengths, preset?.strengths ?? (host ? t.hostStrengths : undefined)),
     line(t.weaknesses, preset?.weaknesses)].join('\n');
 }
 
