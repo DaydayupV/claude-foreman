@@ -128,6 +128,7 @@ node "<脚本路径>" plan --cwd "<项目目录>" --module image --cell <generat
 - `result.json` 只在任务结束时写。它写好了，`status`、实时查看、`cancel` 和会话开始时的提醒就都按它的状态算，不看调度进程的进程号：收尾时写不进 `meta.json` 的任务，磁盘上的 `meta.json` 会一直停在 `running`，而这个进程号以后可能分给别的程序。`cancel` 遇到这种任务、调度进程又已经退出时，顺手把终态写回 `meta.json`；只读的命令不写。
 - `cancel --run <run_id>` 输出一段 JSON，`ok` 表示这次有没有做成：
   - 运行中的任务：先核对这个进程号还是不是当初的调度进程（比对进程的启动时间，Windows 上用 PowerShell 查，不弹窗），再留终止标记，最多等 30 秒让它自己停下、写好结果（`ok: true`，`status` 是它自己写的状态）。等不到时再核对一次，确认是同一个进程才强行结束它，补写一份最简结果（带上会话记录里读得到的用量），输出 `forced: true`。
+  - 协作方还在跑的命令会一起结束。命令放到后台、自己已经退出的程序（比如开发服务器）找不到，会继续运行：任务里起过这类程序的，告诉用户，让用户自己关。
   - 查不到进程的启动时间时不强行结束，记录也不动：`ok: false`、`status: "running"`，`error` 说明怎么手动处理。
   - 进程号已经属于别的程序（它在任务开始之后才启动），或者等待期间调度进程自己退出、没留下结果：不结束任何进程，只把任务标成已处理（`status: "interrupted"`、`dismissed: true`），`note` 说明是哪种情况。
   - 已经结束、没正常完成的任务（`interrupted`、`stalled`、`timeout`、`quota_exhausted`、`auth_failed`、`needs_input`）：标成已处理（`dismissed: true`），会话开始时的提醒不再列它。
