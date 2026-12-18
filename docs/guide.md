@@ -675,6 +675,13 @@ foreman is developed and tested mainly in the Claude desktop app on Windows (inc
 - **Older configs keep working.** foreman rewrites older config layouts into the current one the first time it reads them, keeping every agent, effort and order, and backs up the original as `config.json.bak`. `/foreman:setup` also offers to tidy up what's left over, such as moving per-project settings into each project's own file.
 - **The agy guard** updates itself after an upgrade; there's nothing to reinstall.
 
+### Upgrading to 1.5
+
+- **agy users**: foreman now needs agy 1.5.30 or later. Check with `agy --version` and update agy first; until then foreman doesn't start it.
+- **The agy guard moved** out of agy's global `~/.gemini/config/hooks.json` into foreman's own folder, so the Antigravity desktop app and your own agy CLI no longer run it. foreman backs up that file and removes the old entry the next time it hands work to agy. To remove it right away, ask Claude Code to run `agy-guard install`, or `agy-guard uninstall` if you no longer use agy with foreman.
+- **Simplified Chinese is now called `zh-Hans`** instead of `zh-CN`, in the `language` setting and in folder names. A config that says `zh-CN` keeps working.
+- Your config, preference files, model notes and run records need no changes.
+
 ### Upgrading to 1.4
 
 Since 1.4 the English and Chinese plugins are one plugin, `foreman`, and every command is `/foreman:...`. Your config, preference files, model notes and run records stay where they are and keep working.

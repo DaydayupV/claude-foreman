@@ -675,6 +675,13 @@ foreman 主要在 Windows 上的 Claude 桌面版里开发和测试（包括 Mic
 - **旧配置照常能用**：foreman 第一次读到旧的配置写法时，会改写成现在的写法，每个协作方、推理强度和顺序都不变，原文件备份为 `config.json.bak`。`/foreman:setup` 还会提议清理旧版本留下的东西，比如把按项目写的设置挪到各项目自己的文件里。
 - **agy 守卫**升级后会自己换成新版，不用重装。
 
+### 升级到 1.5
+
+- **用 agy 的**：foreman 现在要求 agy 1.5.30 或更高版本。先用 `agy --version` 看一下，旧的先升级；升级之前 foreman 不会启动它。
+- **agy 守卫换了位置**：从 agy 的全局 `~/.gemini/config/hooks.json` 挪进了 foreman 自己的目录，Antigravity 桌面版和你自己的 agy 命令行不再运行它。下次派活给 agy 时，foreman 会先备份那个文件，再移除旧条目。想马上移除，让 Claude Code 运行 `agy-guard install`；以后不打算在 foreman 里用 agy 的，运行 `agy-guard uninstall`。
+- **简体中文的代号从 `zh-CN` 改成了 `zh-Hans`**，`language` 设置和目录名都一样。配置里写着 `zh-CN` 的照常能用。
+- 配置、偏好文件、模型特长文档和运行记录都不用改。
+
 ### 升级到 1.4
 
 从 1.4 起，中英两个插件合成了一个 `foreman`，命令都是 `/foreman:...`。配置、偏好文件、模型特长文档和运行记录都留在原处，照常能用。
