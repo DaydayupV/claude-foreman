@@ -661,7 +661,7 @@ Every handoff is recorded in `~/.claude/foreman/runs/<run_id>/`: the brief, the 
 
 ## Platforms
 
-foreman is developed and tested mainly in the Claude desktop app on Windows (including the Microsoft Store version), and also tested in the CLI. The macOS and Linux code paths are written but not yet tested in practice; issue reports are welcome.
+foreman is developed and tested mainly in the Claude desktop app on Windows (including the Microsoft Store version), and also tested in the CLI. The automated tests run on Windows, macOS and Linux, but they use stand-ins for the agents. Real agents on macOS and Linux have had little testing, so issue reports are welcome.
 
 - **The desktop app's terminal panel** only accepts ASCII commands. If your run records folder has non-English characters in its path (a Chinese Windows user name, for example), `/foreman:setup` points it out; set `dispatch.runs_dir` to a plain-English path. The CLI isn't affected.
 - **Apps started from a desktop** (such as the macOS desktop app) may have a PATH without Homebrew, nvm and similar folders. foreman also looks in common places such as `/opt/homebrew/bin` and `/usr/local/bin`; if a command still can't be found, set `bin` on that agent. The hooks run `node`, so it must be on the PATH too.

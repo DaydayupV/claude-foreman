@@ -661,7 +661,7 @@ Claude Code 每次派活都按你写的场景路由挑场景，并说明依据�
 
 ## 平台支持
 
-foreman 主要在 Windows 上的 Claude 桌面版里开发和测试（包括 Microsoft Store 版），命令行版也测过。macOS 和 Linux 的代码路径已经写好，但还没实际测过，欢迎反馈问题。
+foreman 主要在 Windows 上的 Claude 桌面版里开发和测试（包括 Microsoft Store 版），命令行版也测过。自动测试在 Windows、macOS 和 Linux 上都会跑，不过用的是假的协作方；真实协作方在 macOS 和 Linux 上还很少测过，欢迎反馈问题。
 
 - **桌面版的终端面板**只接受 ASCII 命令。运行记录目录的路径里有中文等非英文字符时（比如 Windows 用户名是中文），`/foreman:setup` 会提醒你，把 `dispatch.runs_dir` 设成纯英文路径就行。命令行版不受影响。
 - **从图形界面启动的程序**（比如 macOS 桌面版）PATH 里可能没有 Homebrew、nvm 这类目录。foreman 还会到 `/opt/homebrew/bin`、`/usr/local/bin` 等常见位置找命令；还是找不到时，给那个协作方写上 `bin`。插件的钩子要运行 `node`，所以它也得在 PATH 里。
