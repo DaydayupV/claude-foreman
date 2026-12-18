@@ -38,7 +38,10 @@ export function write(file, value) {
   return file;
 }
 
-export async function poll(check, description, timeout = 12000) {
+// GitHub 的机器比开发机慢好几倍，默认的等待上限放宽到三倍；只影响卡住时多久才报失败，用例自己写的时限不变。
+const PATIENCE = process.env.CI ? 3 : 1;
+
+export async function poll(check, description, timeout = 12000 * PATIENCE) {
   const deadline = Date.now() + timeout;
   do {
     const value = await check();
@@ -125,7 +128,7 @@ export function sandbox(t, { config = true } = {}) {
     child.stderr.setEncoding('utf8').on('data', (s) => { stderr += s; });
     child.stdin.on('error', () => {});
     let expired = false;
-    const timer = setTimeout(() => { expired = true; stop(child); }, options.timeout || 20000);
+    const timer = setTimeout(() => { expired = true; stop(child); }, options.timeout || 20000 * PATIENCE);
     const done = new Promise((resolve, reject) => {
       child.once('error', reject);
       child.once('close', (code, signal) => {
