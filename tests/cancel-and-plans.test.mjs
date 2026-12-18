@@ -190,7 +190,7 @@ const spawn = childProcess.spawnSync;
 let queries = 0;
 // 启动时间查询一次可以查几个进程号，每个一行"进程号 时间"
 const startTimes = (file, args, time) => (String(file).toLowerCase().endsWith('powershell.exe')
-  ? /-Id ([0-9,]+)/.exec(args[args.indexOf('-Command') + 1])[1] : args[args.indexOf('-p') + 1]).split(',').map((pid) => pid + ' ' + time).join(String.fromCharCode(10));
+  ? /in ([0-9,]+)/.exec(args[args.indexOf('-Command') + 1])[1] : args[args.indexOf('-p') + 1]).split(',').map((pid) => pid + ' ' + time).join(String.fromCharCode(10));
 childProcess.spawnSync = (file, args, options) => {
   const powershell = String(file).toLowerCase().endsWith('powershell.exe');
   if (powershell || file === 'ps') {
@@ -239,7 +239,7 @@ const spawn = childProcess.spawnSync;
 let queries = 0;
 // 启动时间查询一次可以查几个进程号，每个一行"进程号 时间"
 const startTimes = (file, args, time) => (String(file).toLowerCase().endsWith('powershell.exe')
-  ? /-Id ([0-9,]+)/.exec(args[args.indexOf('-Command') + 1])[1] : args[args.indexOf('-p') + 1]).split(',').map((pid) => pid + ' ' + time).join(String.fromCharCode(10));
+  ? /in ([0-9,]+)/.exec(args[args.indexOf('-Command') + 1])[1] : args[args.indexOf('-p') + 1]).split(',').map((pid) => pid + ' ' + time).join(String.fromCharCode(10));
 childProcess.spawnSync = (file, args, options) => {
   if (String(file).toLowerCase().endsWith('powershell.exe') || file === 'ps') {
     const killing = args.includes('-Command') && args[args.indexOf('-Command') + 1].includes('taskkill.exe');
@@ -278,7 +278,7 @@ const spawn = childProcess.spawnSync, read = fs.readFileSync;
 let locked = false;
 // 启动时间查询一次可以查几个进程号，每个一行"进程号 时间"
 const startTimes = (file, args, time) => (String(file).toLowerCase().endsWith('powershell.exe')
-  ? /-Id ([0-9,]+)/.exec(args[args.indexOf('-Command') + 1])[1] : args[args.indexOf('-p') + 1]).split(',').map((pid) => pid + ' ' + time).join(String.fromCharCode(10));
+  ? /in ([0-9,]+)/.exec(args[args.indexOf('-Command') + 1])[1] : args[args.indexOf('-p') + 1]).split(',').map((pid) => pid + ' ' + time).join(String.fromCharCode(10));
 fs.readFileSync = (target, ...args) => {
   if (locked && String(target) === ${JSON.stringify(file)}) throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' });
   return read(target, ...args);

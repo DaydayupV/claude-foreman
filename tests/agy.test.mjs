@@ -1966,7 +1966,8 @@ test('agy 每轮必须有决定记录，丢失策略时直接拒绝，结束后�
   assert.ok(dropped.errors.includes(M.agyDecisionsMissing));
   assert.equal(fs.existsSync(path.join(dropped.run_dir, 'agy-guard-stray.jsonl')), false);
   assert.equal(fs.existsSync(path.join(dropped.run_dir, 'agy-guard.jsonl')), false);
-  assert.ok(dropped.questions.some((q) => q.source === 'permission_denied')); assert.equal(read(path.join(h.cwd, 'source.txt')), 'safe');
+  // Windows 以外会先跑沙箱探针，守卫故障在探针里就中止派出，没有正式运行，也就没有被拒绝的工具调用可问。
+  assert.equal(dropped.questions.some((q) => q.source === 'permission_denied'), process.platform === 'win32'); assert.equal(read(path.join(h.cwd, 'source.txt')), 'safe');
   assert.equal(fs.readdirSync(path.join(stateDir(h), 'agy-markers')).filter((f) => f.endsWith('.json')).length, 0);
 });
 

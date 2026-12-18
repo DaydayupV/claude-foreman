@@ -317,7 +317,7 @@ await import(${JSON.stringify(pathToFileURL(CODEX).href)});`);
   const s = h.scenario({ session_id: 'locked-session', steps: [{ wait_for: gate }] });
   const handle = h.startBridge(taskArgs(h), { env: s.env });
   const meta = await h.running(), dir = path.join(h.runs, meta.id), file = path.join(dir, 'meta.json');
-  const started = Date.now(), command = `[Console]::OutputEncoding = [Text.UTF8Encoding]::new(); $held = [IO.File]::Open('${file.replaceAll("'", "''")}','Open','Read','Read'); try { [Console]::WriteLine('已占住'); Start-Sleep -Milliseconds 4000 } finally { $held.Dispose() }`;
+  const started = Date.now(), command = `[Console]::OutputEncoding = [Text.UTF8Encoding]::new(); $held = [IO.File]::Open('${file.replaceAll("'", "''")}','Open','Read','Read'); try { [Console]::WriteLine('已占住'); [Threading.Thread]::Sleep(4000) } finally { $held.Dispose() }`;
   const holder = spawn(path.join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', command], { env: h.env, windowsHide: true });
   let stdout = '', stderr = '';
   holder.stdout.setEncoding('utf8').on('data', (s) => { stdout += s; });

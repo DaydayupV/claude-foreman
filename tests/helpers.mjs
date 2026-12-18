@@ -10,6 +10,10 @@ export { MESSAGES } from '../foreman/skills/dispatch/scripts/messages.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const BRIDGE = path.join(ROOT, 'foreman/skills/dispatch/scripts/cli.mjs');
+// 临时目录一律用真实路径：macOS 的 /var 是 /private/var 的链接，Windows 上可能是 8.3 短名，而子进程报出的当前目录是真实路径。
+// 经别名访问的行为由专门的用例自己建链接来测。
+const TMP = fs.realpathSync.native(os.tmpdir());
+for (const key of process.platform === 'win32' ? ['TEMP', 'TMP'] : ['TMPDIR']) process.env[key] = TMP;
 // 起看板服务的测试不读这台机器上真实的桌面版对话列表（APPDATA、LOCALAPPDATA 下的 claude-code-sessions）：
 // 有桌面版数据时星图只列桌面版里的对话，测试造的对话就都不见了
 const NO_DESKTOP = fs.mkdtempSync(path.join(os.tmpdir(), 'foreman-no-desktop-'));
