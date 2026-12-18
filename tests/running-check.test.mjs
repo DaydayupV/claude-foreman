@@ -2,14 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { once } from 'node:events';
 import { pathToFileURL } from 'node:url';
-import { sandbox, output, seedRun, baseConfig, ROOT } from './helpers.mjs';
+import { sandbox, output, seedRun, baseConfig, ROOT, spawned } from './helpers.mjs';
 
 const url = (file) => pathToFileURL(path.join(ROOT, 'foreman/skills/dispatch/scripts', file)).href;
 async function sleeper(h) {
   const handle = h.start('-e', ['setInterval(() => {}, 1000)']);
-  await once(handle.child, 'spawn');
+  await spawned(handle.child);
   return handle.child.pid;
 }
 

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as pause } from 'node:timers/promises';
-import { sandbox, seedRun, taskArgs, output, failed, poll, baseConfig, json, read, ROOT, BRIDGE, CODEX, MESSAGES } from './helpers.mjs';
+import { sandbox, seedRun, taskArgs, output, failed, poll, baseConfig, json, read, ROOT, BRIDGE, CODEX, MESSAGES, spawned } from './helpers.mjs';
 const M = MESSAGES.zh;
 const url = (file) => pathToFileURL(path.join(ROOT, 'foreman/skills/dispatch/scripts', file)).href;
 
@@ -258,7 +258,7 @@ fs.renameSync = (from, to, ...args) => {
 
 test('cancel 等待期间进程退出而元数据未更新时采用结果状态', async (t) => {
   const h = sandbox(t), sleeper = h.start(h.write('wait-cancel.mjs', 'setInterval(() => {}, 1000);'));
-  await new Promise((resolve) => sleeper.child.once('spawn', resolve));
+  await spawned(sleeper.child);
   const dir = seedRun(h, 'completed-while-waiting', { status: 'running', pid: sleeper.child.pid, started_at: new Date().toISOString() });
   const handle = h.startBridge(['cancel', '--run', 'completed-while-waiting']);
   await poll(() => fs.existsSync(path.join(dir, 'cancel')), 'cancel 开始等待');
@@ -286,7 +286,7 @@ fs.readFileSync = (file, ...args) => {
 
 test('强行结束前一刻调度进程自己收完了尾、结果正被占着时，cancel 照原样返回，不改成已取消', async (t) => {
   const h = sandbox(t), sleeper = h.start(h.write('finishing.mjs', 'setInterval(() => {}, 1000);'));
-  await new Promise((resolve) => sleeper.child.once('spawn', resolve));
+  await spawned(sleeper.child);
   const written = { status: 'done', session_id: 'finished' };
   const dir = seedRun(h, 'finished-at-kill', { status: 'done', pid: sleeper.child.pid, started_at: new Date().toISOString() }, written);
   const metaFile = path.join(dir, 'meta.json'), resultFile = path.join(dir, 'result.json');
@@ -338,7 +338,7 @@ test('cancel 等待时 meta.json 读不出不算已停下，进程自行退出�
   const h = sandbox(t), id = 'unreadable-meta';
   const sleeper = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true });
   t.after(() => { try { process.kill(sleeper.pid); } catch { /* 已结束 */ } });
-  await new Promise((resolve) => sleeper.once('spawn', resolve));
+  await spawned(sleeper);
   const dir = seedRun(h, id, { status: 'running', pid: sleeper.pid, started_at: new Date().toISOString(), ended_at: undefined });
   const started = Date.now();
   const handle = h.startBridge(['cancel', '--run', id], { env: { FOREMAN_TEST_CANCEL_WAIT_MS: '15000' } });
@@ -359,7 +359,7 @@ test('cancel 等待时 meta.json 读不出不算已停下，进程自行退出�
 test('cancel 的结束写入被占用时，标记已处理返回错误，强行结束仍返回成功并带警告', async (t) => {
   for (const forced of [false, true]) await t.test(forced ? '强行结束' : '标记已处理', async (t) => {
     const h = sandbox(t), sleeper = forced ? h.start(h.write('sleeper.mjs', 'setInterval(() => {}, 1000);')) : null;
-    if (sleeper) await new Promise((resolve) => sleeper.child.once('spawn', resolve));
+    if (sleeper) await spawned(sleeper.child);
     const id = 'blocked-cancel', dir = seedRun(h, id, { status: forced ? 'running' : 'interrupted', pid: sleeper?.child.pid ?? 0, started_at: new Date().toISOString() });
     const script = h.write('cancel-blocked.mjs', `import fs from 'node:fs';
 const file = ${JSON.stringify(path.join(dir, 'meta.json'))}, write = fs.writeFileSync, rename = fs.renameSync;
@@ -406,7 +406,7 @@ await import(${JSON.stringify(pathToFileURL(BRIDGE).href)});`);
     if (scene !== 'run') {
       const sleeper = scene === 'forced' ? spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true }) : null;
       if (sleeper) t.after(() => { try { process.kill(sleeper.pid); } catch { /* 已结束 */ } });
-      if (sleeper) await new Promise((resolve) => sleeper.once('spawn', resolve));
+      if (sleeper) await spawned(sleeper);
       seedRun(h, scene, { status: sleeper ? 'running' : 'interrupted', pid: sleeper?.pid ?? 0, started_at: new Date().toISOString(), ended_at: undefined });
       args = ['cancel', '--run', scene];
     }

@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as pause } from 'node:timers/promises';
 import { processStartedAt } from '../foreman/skills/dispatch/scripts/util.mjs';
-import { plannedSandbox as sandbox, hostArgs, taskArgs, output, failed, json, poll, write, read, BRIDGE, baseConfig, apiAgent, opencodeAgent, seedRun, MESSAGES } from './helpers.mjs';
+import { plannedSandbox as sandbox, hostArgs, taskArgs, output, failed, json, poll, write, read, BRIDGE, baseConfig, apiAgent, opencodeAgent, seedRun, MESSAGES, spawned } from './helpers.mjs';
 import { sessionStats, usage, discussion } from './fixtures/reports.mjs';
 import { apiServer } from './fake/api-server.mjs';
 const M = MESSAGES.zh;
@@ -65,7 +65,7 @@ test('调度进程没在时限内停下时，cancel 强行结束它并补写结�
   const h = sandbox(t);
   const sleeper = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true });
   t.after(() => { try { process.kill(sleeper.pid); } catch { /* 已结束 */ } });
-  await new Promise((resolve) => sleeper.once('spawn', resolve));
+  await spawned(sleeper);
   const started = new Date();
   seedRun(h, 'forced-run', { status: 'running', pid: sleeper.pid, ended_at: undefined, session_id: 'forced-session', started_at: started.toISOString() });
   const day = new Date(), pad = (n) => String(n).padStart(2, '0');
@@ -136,7 +136,7 @@ test('结果已完成时优先于活进程号，cancel 不结束它，进程退�
   const h = sandbox(t);
   const sleeper = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true });
   t.after(() => { try { process.kill(sleeper.pid); } catch { /* 已结束 */ } });
-  await new Promise((resolve) => sleeper.once('spawn', resolve));
+  await spawned(sleeper);
   const written = { status: 'done', session_id: 'recovered-session', duration_s: 1, report: discussion, errors: [], notes: [] };
   const dir = seedRun(h, 'late-result', { status: 'running', pid: sleeper.pid, session_id: null, ended_at: undefined }, written);
   const file = path.join(dir, 'meta.json'), before = read(file);
@@ -161,7 +161,7 @@ test('结果已完成时优先于活进程号，cancel 不结束它，进程退�
 
 test('活进程比 started_at 晚 500 毫秒启动时，cancel 判成复用，不留终止标记也不结束进程', async (t) => {
   const h = sandbox(t), sleeper = h.start(h.write('unrelated.mjs', 'setInterval(() => {}, 1000);'));
-  await new Promise((resolve) => sleeper.child.once('spawn', resolve));
+  await spawned(sleeper.child);
   const started = processStartedAt(sleeper.child.pid); assert.notEqual(started, null);
   const id = 'reused-pid', dir = seedRun(h, id, { status: 'running', pid: sleeper.child.pid, started_at: new Date(started - 500).toISOString(), ended_at: undefined });
   const began = Date.now();
@@ -179,7 +179,7 @@ test('活进程比 started_at 晚 500 毫秒启动时，cancel 判成复用，�
 test('强行结束前再次核对身份：进程号复用只标记中断，查不到启动时间就拒绝结束且不改记录', async (t) => {
   for (const reused of [true, false]) await t.test(reused ? '等待后复用' : '始终查不到', async (t) => {
     const h = sandbox(t), sleeper = h.start(h.write('still-alive.mjs', 'setInterval(() => {}, 1000);'));
-    await new Promise((resolve) => sleeper.child.once('spawn', resolve));
+    await spawned(sleeper.child);
     const started_at = new Date().toISOString(), id = 'verify-again';
     const dir = seedRun(h, id, { status: 'running', pid: sleeper.child.pid, started_at, ended_at: undefined });
     const file = path.join(dir, 'meta.json'), before = read(file), checked = path.join(h.home, 'kill-checked');
@@ -226,7 +226,7 @@ await import(${JSON.stringify(pathToFileURL(BRIDGE).href)});`);
 test('身份核对期间已正常收尾时，入口和强行结束前都重读终态，不覆盖 session_id', async (t) => {
   for (const atEntry of [true, false]) await t.test(atEntry ? '入口核对' : '核对并结束', async (t) => {
     const h = sandbox(t), sleeper = h.start(h.write('finishes-during-check.mjs', 'setInterval(() => {}, 1000);'));
-    await new Promise((resolve) => sleeper.child.once('spawn', resolve));
+    await spawned(sleeper.child);
     const id = 'finished-during-check', started_at = new Date().toISOString();
     const dir = seedRun(h, id, { status: 'running', pid: sleeper.child.pid, started_at, ended_at: undefined, session_id: null });
     const file = path.join(dir, 'meta.json'), resultFile = path.join(dir, 'result.json');
@@ -265,7 +265,7 @@ await import(${JSON.stringify(pathToFileURL(BRIDGE).href)});`);
 
 test('身份核对期间已正常收尾、之后元数据一直读不出时，cancel 不动记录并报错', async (t) => {
   const h = sandbox(t), sleeper = h.start(h.write('finishes-then-locked.mjs', 'setInterval(() => {}, 1000);'));
-  await new Promise((resolve) => sleeper.child.once('spawn', resolve));
+  await spawned(sleeper.child);
   const id = 'finished-then-locked', started_at = new Date().toISOString();
   const dir = seedRun(h, id, { status: 'running', pid: sleeper.child.pid, started_at, ended_at: undefined, session_id: null });
   const file = path.join(dir, 'meta.json'), resultFile = path.join(dir, 'result.json');
@@ -303,7 +303,7 @@ await import(${JSON.stringify(pathToFileURL(BRIDGE).href)});`);
 test('结果为 timeout 而元数据仍 running 时，cancel 等 runner 收尾退出后再标记已处理（磁盘上的元数据一时读不出也等）', async (t) => {
   for (const busyOnce of [false, true]) await t.test(busyOnce ? '元数据一时读不出' : '元数据读得出', async (t) => {
     const h = sandbox(t), sleeper = h.start(h.write('retrying-finish.mjs', 'setInterval(() => {}, 1000);'));
-    await new Promise((resolve) => sleeper.child.once('spawn', resolve));
+    await spawned(sleeper.child);
     const id = 'dismiss-after-finish', started_at = new Date().toISOString();
     const result = { status: 'timeout', session_id: 'finished-session', duration_s: 1 };
     const dir = seedRun(h, id, { status: 'running', pid: sleeper.child.pid, started_at, ended_at: undefined, session_id: null }, result);
@@ -344,7 +344,7 @@ test('强行结束时结果只写了一半，换成补写的最简结果，之�
   const h = sandbox(t);
   const sleeper = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true });
   t.after(() => { try { process.kill(sleeper.pid); } catch { /* 已结束 */ } });
-  await new Promise((resolve) => sleeper.once('spawn', resolve));
+  await spawned(sleeper);
   seedRun(h, 'half-result', { status: 'running', pid: sleeper.pid, started_at: new Date().toISOString(), ended_at: undefined, group: 'half' });
   fs.writeFileSync(path.join(h.runs, 'half-result', 'result.json'), '{"status":"do');
   const out = output(await h.bridge(['cancel', '--run', 'half-result'], { env: { FOREMAN_TEST_CANCEL_WAIT_MS: '300' } }));

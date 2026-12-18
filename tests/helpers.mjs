@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as pause } from 'node:timers/promises';
 import { discussion, review } from './fixtures/reports.mjs';
@@ -45,6 +46,13 @@ export async function poll(check, description, timeout = 12000) {
     await pause(25);
   } while (Date.now() < deadline);
   assert.fail(`等待超时：${description}`);
+}
+
+// 等子进程启动后再多等一会儿：用例接着记下的开始时间要晚于进程真正的启动时间，而系统时钟有粒度，虚拟机还会校时，
+// 不等的话偶尔会早几毫秒，被产品判成进程号已经换了主人。
+export async function spawned(child) {
+  await once(child, 'spawn');
+  await pause(100);
 }
 
 export async function stopBoard(h) {
