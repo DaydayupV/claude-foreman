@@ -309,6 +309,8 @@ The web board is a second way to watch, in your browser. It's off by default: tu
 - **Treat board links like a password**: anyone on this computer with a link can open the board while it runs. To get a new address, stop the server with `node <the plugin's scripts folder>/cli.mjs board --stop` and delete `board.address.json` in the runs folder.
 - It needs a recent browser (Chrome or Edge 111, Firefox 113, Safari 16.2 or later) and about 200 MB of memory between the server and the tab; on a computer low on memory, `/foreman:setup` suggests keeping it off.
 
+When Claude on a VPS calls Foreman over SSH, set `CLAUDE_CODE_SESSION_ID` on each remote command to the originating conversation ID. Open the board on the computer that stores the runs. Each conversation gets a star even if its transcript stays on the VPS. Runs without an ID do not create stars. Host messages and usage require the transcript on the board computer. To view a remote board, forward its port with `ssh -N -L 127.0.0.1:PORT:127.0.0.1:PORT HOST` and open the original link.
+
 Replaying a finished conversation for debugging is described under `board` in [references/cli.md](../foreman/locales/en/references/cli.md).
 
 ## Agents

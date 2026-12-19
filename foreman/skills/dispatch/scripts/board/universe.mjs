@@ -425,6 +425,14 @@ export function createUniverse(options) {
   const read = (now = options.now?.() ?? Date.now()) => {
     const cutoff = now - hours * 3600000, found = new Set(), older = new Map(), oldFiles = new Map();
     const lineage = { ...desktop(), sessions }, { hidden, aliases } = lineage;
+    // A recent dispatch can wake an old conversation. Only open old transcripts
+    // that own such work, including the current ID after a desktop resume.
+    const recorded = readRuns(now), active = new Set();
+    for (const r of recorded) {
+      if (!r.session || hidden.has(r.session) || !(r.status === 'running' || (r.ended_at ?? r.started_at) >= cutoff)) continue;
+      active.add(r.session);
+      if (aliases.has(r.session)) active.add(aliases.get(r.session));
+    }
     if (now - listedAt >= 2000) {
       dirs = list(options.claudeDir).filter((d) => d.isDirectory()).map((d) => path.join(options.claudeDir, d.name)); listedAt = now;
       for (const dir of listings.keys()) if (!dirs.includes(dir)) { listings.delete(dir); folders.delete(dir); }
@@ -444,7 +452,7 @@ export function createUniverse(options) {
         project = { mtime: st.mtimeMs, at: now, files }; listings.set(dir, project); refreshed = true;
       }
       if (!project) continue;
-      let active = false;
+      let hasRecentFile = false;
       // 旧文件的 mtime 留到目录重列时再查，直播只尾读窗口内的已知文件。
       for (const item of project.files.values()) {
         const { id, file } = item;
@@ -455,16 +463,16 @@ export function createUniverse(options) {
           if (!info) { if (sessions.has(id)) found.add(id); continue; }
           item.mtime = info.mtimeMs;
         }
-        if (item.mtime < cutoff) { older.set(source, (older.get(source) || 0) + 1); oldFiles.set(id, file); continue; }
-        active = true;
+        if (item.mtime < cutoff && !active.has(id)) { older.set(source, (older.get(source) || 0) + 1); oldFiles.set(id, file); continue; }
+        hasRecentFile = true;
         let session = sessions.get(id) || newSession(id, file, dir);
         session = readSession(session); sessions.set(id, session); found.add(id);
         const known = folders.get(dir);
         // 文件夹按对话启动时的目录命名，旧对话的计数跟着启动目录走
         if (session.root && (!known || session.cwdAt >= known.at)) folders.set(dir, { cwd: session.root, at: session.cwdAt });
-        if (session.last_at != null && session.last_at < cutoff) older.set(source, (older.get(source) || 0) + 1);
+        if (session.last_at != null && session.last_at < cutoff && !active.has(id)) older.set(source, (older.get(source) || 0) + 1);
       }
-      if (!active && project.files.size) {
+      if (!hasRecentFile && project.files.size) {
         const latest = [...project.files.values()].sort((a, b) => b.mtime - a.mtime || a.file.localeCompare(b.file))[0];
         if (latest.mtime >= cutoff) continue;
         if (latest.head?.mtime !== latest.mtime) {
@@ -479,9 +487,11 @@ export function createUniverse(options) {
     // 算到现在这个对话上（用量按消息 id 去重，几份记录之间抄过来的消息不重算，抄过来时用量写成 0 的那份不算，见 keepUsage）。先前的记录超出时间窗口的也算（星图一行是对话的全部）。
     // 现在那一份还没有（还没写出来、超出时间窗口）时照常单独列
     const merged = new Map();
-    for (const [prior, id] of aliases) if ((sessions.has(prior) || oldFiles.has(prior)) && sessions.get(id)?.last_at != null) merged.set(prior, id);
+    for (const [prior, id] of aliases) {
+      if (sessions.get(id)?.last_at != null || (!sessions.has(prior) && !oldFiles.has(prior))) merged.set(prior, id);
+    }
     const view = (session) => {
-      const priors = [...merged].filter(([, id]) => id === session.id).map(([prior]) => prior);
+      const priors = [...merged].filter(([prior, id]) => id === session.id && (sessions.has(prior) || oldFiles.has(prior))).map(([prior]) => prior);
       const sig = [session, ...priors.map((p) => sessions.get(p))].map((x) => x ? `${x.tail.version}:${x.tail.offset}:${x.usage.size}` : 'old').join('|');
       if (!priors.length) return { ...session, sig };
       const usage = new Map();
@@ -496,13 +506,37 @@ export function createUniverse(options) {
     };
     // 排队目录一时读不了（别的进程正在建、删票据，或者被占用）：这一拍按没有票据算，不让整份星图读不出来
     let waiting = [];
-    try { waiting = queuedRuns(null, options.runs); } catch { /* 下一拍再读 */ }
-    const all = readRuns(now).map((r) => merged.has(r.session) ? { ...r, session: merged.get(r.session) } : r);
+    try { waiting = queuedRuns(null, options.runs).map((q) => merged.has(q.claude_session) ? { ...q, claude_session: merged.get(q.claude_session) } : q); } catch { /* 下一拍再读 */ }
+    const all = recorded.map((r) => merged.has(r.session) ? { ...r, session: merged.get(r.session) } : r);
     // 用桌面版时只列桌面版对话列表里有的（和侧栏一致）：命令行里 claude -p 之类的一次性调用、别的工具起的会话不列。
     // 例外是派过任务的对话（同一台机器上桌面版和终端里的 claude 混用时）：不列的话它的看板链接飞不进去。
     // 一份桌面版元数据都没有（只用命令行）时全部照列
     const desktopOnly = lineage.known?.size > 0, dispatched = desktopOnly ? new Set(all.map((r) => r.session)) : null;
-    const selected = [...sessions.values()].filter((s) => s.last_at != null && s.last_at >= cutoff && !hidden.has(s.id) && !merged.has(s.id) && (!desktopOnly || lineage.known.has(s.id) || dispatched.has(s.id))).sort((a, b) => b.last_at - a.last_at || a.id.localeCompare(b.id)).slice(0, 200);
+    // A remote host's transcript may never exist here. Use only recorded dispatch
+    // activity in that case. A local transcript takes over as soon as it appears.
+    const visible = new Map(sessions);
+    for (const run of all) {
+      if (!run.session || !active.has(run.session) || hidden.has(run.session)) continue;
+      const cwd = runs.get(run.id)?.meta.cwd;
+      if (!cwd || !Number.isFinite(run.started_at)) continue;
+      let s = visible.get(run.session);
+      if (s?.file && s.last_at != null) {
+        // Do not advance the cached transcript's timestamp on behalf of a run.
+        visible.set(s.id, { ...s, last_at: Math.max(s.last_at, run.ended_at ?? run.started_at) });
+        continue;
+      }
+      if (!s || s.file) {
+        s = newSession(run.session);
+        s.root = s.cwd = cwd;
+        s.title = `Foreman · ${path.basename(cwd) || cwd}`;
+        s.last = { ended: true };
+        visible.set(s.id, s);
+      }
+      s.started_at = Math.min(s.started_at ?? Infinity, run.started_at);
+      const at = run.ended_at ?? run.started_at;
+      s.last_at = Math.max(s.last_at ?? -Infinity, at);
+    }
+    const selected = [...visible.values()].filter((s) => s.last_at != null && (s.last_at >= cutoff || active.has(s.id)) && !hidden.has(s.id) && !merged.has(s.id) && (!desktopOnly || lineage.known.has(s.id) || dispatched.has(s.id))).sort((a, b) => b.last_at - a.last_at || a.id.localeCompare(b.id)).slice(0, 200);
     // 父子关系按桌面版现在的 id 记。对话换了 id、新的那份记录还没写出来时，星图上显示的还是先前那份（没并进去）：
     // 先前的 id 也接上它的父对话，指向的父对话没显示、显示的是它先前那份时，改指向显示的那份
     const parents = new Map(lineage.parents), shown = new Set(selected.map((s) => s.id));

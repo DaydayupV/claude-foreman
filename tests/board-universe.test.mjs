@@ -43,6 +43,56 @@ function temp(t) {
   return { root, options, write, session, run };
 }
 
+test('unowned runs stay in their group across folders and never identify a session', (t) => {
+  const f = temp(t), cwd = path.join(f.root, 'work');
+  const meta = { cwd, claude_session: null, group: 'review' };
+  f.run('first', meta);
+  f.run('second', { ...meta, cwd: path.join(f.root, 'other'), started_at: now - 8000 });
+  assert.deepEqual(createUniverse(f.options).read().sessions, []);
+  const details = createFeed(f.options.runs, f.options).read({ group: 'review' });
+  assert.deepEqual(details.runs.map((r) => r.id).sort(), ['first', 'second']);
+  assert.ok(details.runs.every((r) => r.session == null));
+});
+
+test('remote dispatches share a star with their transcript when it arrives', (t) => {
+  const f = temp(t), meta = { cwd: path.join(f.root, 'work'), claude_session: 'vps-session' };
+  f.run('remote', { ...meta, status: 'running', ended_at: null });
+  const universe = createUniverse(f.options), feed = createFeed(f.options.runs, f.options);
+  const [star] = universe.read().sessions;
+  assert.equal(star.state, 'dispatching');
+  assert.equal(star.title, 'Foreman · work');
+  assert.ok(feed.read({ session: star.id }).events.some((e) => e.run === 'remote' && e.k === 'start'));
+  f.run('remote', meta);
+  assert.equal(universe.read().sessions[0].state, 'idle');
+  assert.ok(feed.read({ session: star.id }).events.some((e) => e.run === 'remote' && e.k === 'end'));
+  assert.deepEqual(feed.read({ session: 'vps-session' }).runs.map((r) => r.id), ['remote']);
+  f.session('vps-session', [row('user', now, 'arrived')]);
+  const real = universe.read(now + 3000).sessions;
+  assert.equal(real.length, 1);
+  assert.equal(real[0].title, 'arrived');
+  assert.equal(real[0].runs[0].id, 'remote');
+});
+
+test('a dispatch under a missing prior ID belongs to the current desktop conversation', (t) => {
+  const f = temp(t), roots = [path.join(f.root, 'desktop')];
+  f.write(path.join(roots[0], 'org', 'account', 'local_1.json'), { cliSessionId: 'current', priorCliSessionIds: ['gone'] });
+  f.session('current', [row('user', now - 20000, 'real title')]);
+  f.run('remote', { claude_session: 'gone', cwd: f.root });
+  const data = createUniverse({ ...f.options, desktopRoots: roots }).read();
+  assert.deepEqual(data.sessions.map((s) => s.id), ['current']);
+  assert.deepEqual(data.sessions[0].runs.map((r) => r.id), ['remote']);
+});
+
+test('a recent run keeps the real title of an old transcript until the run leaves the window', (t) => {
+  const f = temp(t), old = now - 2 * 86400000;
+  f.session('s', [row('user', old, 'real title')], 'demo', old);
+  f.run('remote', { cwd: f.root });
+  const universe = createUniverse(f.options), data = universe.read();
+  assert.equal(data.sessions[0].title, 'real title');
+  assert.equal(data.projects[0].older, 0);
+  assert.deepEqual(universe.read(now + 86400000).sessions, []);
+});
+
 test('the star map does not take a <synthetic> reply as the conversation\'s model', (t) => {
   const f = temp(t);
   f.session('only', [row('user', now - 3000, 'go'), answer(now - 2000, { model: '<synthetic>' })]);
@@ -327,7 +377,8 @@ async function collect(url, stop, onFrame = () => {}) {
 }
 
 async function startServer(t, f, args = [], env = {}) {
-  const child = spawn(process.execPath, [path.join(here, '../foreman/skills/dispatch/scripts/board/server.mjs'), '--runs', f.options.runs, '--claude-dir', f.options.claudeDir, '--config', f.options.config,
+  const dir = f.options.claudeDir ? ['--claude-dir', f.options.claudeDir] : [];
+  const child = spawn(process.execPath, [path.join(here, '../foreman/skills/dispatch/scripts/board/server.mjs'), '--runs', f.options.runs, ...dir, '--config', f.options.config,
     '--prices', path.join(here, 'fixtures/board/prices-test.json'), ...args], { cwd: here, env: boardEnv({ FOREMAN_LANG: 'zh', ...env }), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
   const exited = once(child, 'exit'), closed = once(child, 'close');
   t.after(async () => { if (child.exitCode == null && child.signalCode == null) child.kill(); await closed; });
@@ -343,6 +394,18 @@ async function startServer(t, f, args = [], env = {}) {
   const url = message.url ? new URL(message.url) : null;
   return { child, exited, message, url, address: url && `${url.origin}${url.pathname}` };
 }
+
+test('board uses CLAUDE_CONFIG_DIR/projects unless --claude-dir is supplied', async (t) => {
+  for (const id of ['explicit', 'custom']) {
+    const f = temp(t), at = Date.now();
+    f.session('explicit', [row('user', at, 'explicit')], 'demo', at);
+    const env = { CLAUDE_CONFIG_DIR: path.join(f.root, 'custom') };
+    f.write(path.join(env.CLAUDE_CONFIG_DIR, 'projects/demo/custom.jsonl'), JSON.stringify(row('user', at, 'custom')) + '\n');
+    if (id === 'custom') delete f.options.claudeDir;
+    const { address } = await startServer(t, f, [], env);
+    assert.deepEqual((await (await fetch(`${address}sessions`)).json()).sessions.map((s) => s.id), [id]);
+  }
+});
 
 test('无 run 或 Claude Code 记录时，快照和直播仍传递计划及队列，离队后发空快照', { timeout: 10000 }, async (t) => {
   const f = temp(t), at = Date.now(), ticket = path.join(f.options.runs, '.state/queue/codex/1.json');
