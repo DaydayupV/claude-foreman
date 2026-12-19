@@ -309,7 +309,7 @@ flowchart TD
 - **看板链接要当密码看待**：本机任何人拿到链接，都能在服务运行时打开看板。想换一个地址，先用 `node <插件的 scripts 目录>/cli.mjs board --stop` 关掉服务，再删掉运行记录目录里的 `board.address.json`。
 - 需要较新的浏览器（Chrome 或 Edge 111、Firefox 113、Safari 16.2 及以上），服务加标签页大约占 200 MB 内存；内存紧张的电脑上，`/foreman:setup` 会建议关着。
 
-如果 VPS 上的 Claude 通过 SSH 派活，每次都在远程命令里把 `CLAUDE_CODE_SESSION_ID` 设为原始会话 ID。在保存运行记录的电脑上打开看板，即使对话日志留在 VPS 上，每个对话也会有一颗星。没有会话 ID 的任务不会单独生成星球。主持方的发言和用量仍需本机能读取对话日志。从另一台电脑查看时，运行 `ssh -N -L 127.0.0.1:PORT:127.0.0.1:PORT HOST`，把 `PORT` 换成链接里的端口，`HOST` 换成运行看板的 SSH 目标，再打开原链接。
+Claude Code 在服务器上、通过 SSH 调用这台电脑上的 foreman 时，它的对话也能显示在星图上：每次都在远程命令里把 `CLAUDE_CODE_SESSION_ID` 设成发起派活的那个对话的 ID。没有 ID 的任务不会出现在星图上。对话记录只在服务器上时，看板里没有 Claude Code 自己的发言和用量。想在另一台电脑上看看板，在那台电脑上运行 `ssh -N -L 127.0.0.1:PORT:127.0.0.1:PORT HOST`，`PORT` 换成看板链接里的端口，`HOST` 换成运行看板的电脑，再打开原来的链接。
 
 回放已结束的对话来排查问题，见 [references/cli.md](../foreman/locales/zh-Hans/references/cli.md) 里的 `board` 一节。
 
