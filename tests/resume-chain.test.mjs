@@ -431,6 +431,34 @@ await import(${JSON.stringify(pathToFileURL(BRIDGE).href)});`);
   assert.ok(r.warnings.includes(M.trackingFailed(M.gitFailed('check-ignore', 'synthetic coverage failure'))));
 });
 
+test('Codex 只读续接保留附加目录记录，不注入可写目录；协作方配置优先于用户 TOML', async (t) => {
+  const h = sandbox(t), extra = path.join(h.home, 'extra');
+  fs.mkdirSync(extra);
+  const toml = path.join(h.env.CODEX_HOME, 'config.toml');
+  let parent = '20000101-000000-parent';
+  seedRun(h, parent, { session_id: 'test-session' });
+  for (const [mode, inherited, writable, flags] of [
+    ['read-only', 'workspace-write', false, ['--add-dir', extra]],
+    [null, 'read-only', false],
+    ['workspace-write', 'read-only', true],
+  ]) {
+    const config = baseConfig();
+    config.agents.codex.sandbox = mode ? { run: mode } : {};
+    h.config(config);
+    write(toml, `sandbox_mode = "${inherited}"\n[sandbox_workspace_write]\nwritable_roots = ${writable ? '[]' : '[7]'}\n`);
+    const result = await h.bridge(resume(parent, flags));
+    const next = output(result);
+    parent = next.run_id;
+    assert.deepEqual(json(path.join(next.run_dir, 'meta.json')).add_dir, [extra]);
+    const args = h.calls().at(-1).args;
+    assert.deepEqual(args.filter((arg) => arg.startsWith('sandbox_mode=')), mode ? [`sandbox_mode="${mode}"`] : []);
+    assert.ok(!args.includes('--add-dir'));
+    assert.deepEqual(args.filter((arg) => arg.startsWith('sandbox_workspace_write.writable_roots=')),
+      writable ? [`sandbox_workspace_write.writable_roots=[${JSON.stringify(extra)}]`] : []);
+    assert.ok(!result.stderr.includes(M.codexWritableRootsUnread(toml)));
+  }
+});
+
 test('Codex 续接合并用户 TOML 可写目录，支持跨行注释、单双引号、点号键和带引号的表头，读不懂时不覆盖', async (t) => {
   const h = sandbox(t), roots = ['user # ] root', 'literal root', '二'].map((name) => path.join(h.home, name));
   const extra = path.join(h.home, 'extra'); [...roots, extra].forEach((dir) => fs.mkdirSync(dir));

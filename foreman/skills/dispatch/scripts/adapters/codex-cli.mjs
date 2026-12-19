@@ -620,9 +620,10 @@ async function executeCodex(ctx) {
       '-C', cwd, '--output-schema', DISCUSS_SCHEMA, '-o', last, '-'];
     prompt = `${brief}${focusFiles(files)}\n\n${M.discussFooter(cwd, webSearch !== 'disabled')}\n`;
   } else if (mode === 'resume') {
-    const configured = addDirs.length ? codexWritableRoots() : [];
+    const addRoots = addDirs.length && readonlyLevel(agent, optionMode) !== 'sandbox';
+    const configured = addRoots ? codexWritableRoots() : [];
     if (configured === null) notice(M.codexWritableRootsUnread(codexConfigFile()));
-    const writable = addDirs.length && configured ? [...new Map([...configured, ...addDirs]
+    const writable = addRoots && configured ? [...new Map([...configured, ...addDirs]
       .map((dir) => [pathKey(path.resolve(cwd, dir)), dir])).values()] : [];
     args = ['exec', 'resume', '--json', '--skip-git-repo-check', ...codexOpts,
       ...(writable.length ? ['-c', `sandbox_workspace_write.writable_roots=[${writable.map((dir) => JSON.stringify(dir)).join(',')}]`] : []),
