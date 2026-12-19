@@ -620,7 +620,8 @@ async function executeCodex(ctx) {
       '-C', cwd, '--output-schema', DISCUSS_SCHEMA, '-o', last, '-'];
     prompt = `${brief}${focusFiles(files)}\n\n${M.discussFooter(cwd, webSearch !== 'disabled')}\n`;
   } else if (mode === 'resume') {
-    const addRoots = addDirs.length && readonlyLevel(agent, optionMode) !== 'sandbox';
+    // 只认 foreman 配置里写明的只读。用户 config.toml 里的只读可能被项目自己的 Codex 配置改成可写，这里看不到，照常传；真是只读时 Codex 不看这一项
+    const addRoots = addDirs.length && agent.sandbox?.[optionMode] !== 'read-only';
     const configured = addRoots ? codexWritableRoots() : [];
     if (configured === null) notice(M.codexWritableRootsUnread(codexConfigFile()));
     const writable = addRoots && configured ? [...new Map([...configured, ...addDirs]

@@ -431,7 +431,7 @@ await import(${JSON.stringify(pathToFileURL(BRIDGE).href)});`);
   assert.ok(r.warnings.includes(M.trackingFailed(M.gitFailed('check-ignore', 'synthetic coverage failure'))));
 });
 
-test('Codex 只读续接保留附加目录记录，不注入可写目录；协作方配置优先于用户 TOML', async (t) => {
+test('Codex 续接时 foreman 配置写明只读才不注入可写目录，附加目录记录保留；只有用户 TOML 写只读时照常注入，因为项目的 Codex 配置可以把它改成可写', async (t) => {
   const h = sandbox(t), extra = path.join(h.home, 'extra');
   fs.mkdirSync(extra);
   const toml = path.join(h.env.CODEX_HOME, 'config.toml');
@@ -439,7 +439,7 @@ test('Codex 只读续接保留附加目录记录，不注入可写目录；协�
   seedRun(h, parent, { session_id: 'test-session' });
   for (const [mode, inherited, writable, flags] of [
     ['read-only', 'workspace-write', false, ['--add-dir', extra]],
-    [null, 'read-only', false],
+    [null, 'read-only', true],
     ['workspace-write', 'read-only', true],
   ]) {
     const config = baseConfig();
