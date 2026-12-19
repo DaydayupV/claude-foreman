@@ -83,6 +83,33 @@ test('a dispatch under a missing prior ID belongs to the current desktop convers
   assert.deepEqual(data.sessions[0].runs.map((r) => r.id), ['remote']);
 });
 
+test('a run that just ended does not make a cut-off conversation look like it is thinking', (t) => {
+  const f = temp(t), cut = now - 3 * 3600000;
+  f.session('s', [row('user', cut, 'cut off')], 'demo', cut);
+  f.run('first', { cwd: f.root, started_at: cut - 1000, ended_at: now - 120000 });
+  f.run('second', { cwd: f.root, started_at: cut - 1000, ended_at: now - 60000 });
+  const [star] = createUniverse(f.options).read().sessions;
+  assert.equal(star.state, 'idle');
+  assert.equal(star.last_at, now - 60000);
+});
+
+test('a run under the current desktop ID shares one star with the earlier transcript while the new one is missing', (t) => {
+  const f = temp(t), roots = [path.join(f.root, 'desktop')];
+  f.write(path.join(roots[0], 'org', 'account', 'local_1.json'), { cliSessionId: 'current', priorCliSessionIds: ['prior'] });
+  f.session('prior', [row('user', now - 20000, 'real title'), answer(now - 19000, { usage: { input_tokens: 3, output_tokens: 5 } })]);
+  const universe = createUniverse({ ...f.options, desktopRoots: roots });
+  assert.deepEqual(universe.read().sessions.map((s) => s.id), ['prior']);
+  f.run('early', { claude_session: 'prior', cwd: f.root });
+  assert.deepEqual(universe.read().sessions.map((s) => [s.id, s.title, s.runs.length]), [['prior', 'real title', 1]]);
+  f.run('bare', { claude_session: 'current' });
+  assert.deepEqual(universe.read().sessions.map((s) => s.id), ['prior'], 'a run without a folder cannot make a star, so the earlier one stays');
+  f.run('late', { claude_session: 'current', cwd: f.root });
+  const [star, ...rest] = universe.read().sessions;
+  assert.deepEqual(rest, []);
+  assert.deepEqual([star.id, star.title, star.runs.map((r) => r.id).sort()], ['current', 'real title', ['bare', 'early', 'late']]);
+  assert.equal(star.usage.output, 5);
+});
+
 test('a recent run keeps the real title of an old transcript until the run leaves the window', (t) => {
   const f = temp(t), old = now - 2 * 86400000;
   f.session('s', [row('user', old, 'real title')], 'demo', old);

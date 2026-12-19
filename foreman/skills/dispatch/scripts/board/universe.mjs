@@ -211,7 +211,7 @@ export function stateOf(session, runs, now, queued = []) {
   // 等待用户优先于派发；end_turn 只关闭最近消息带来的思考状态。
   const state = waiting ? 'waiting' : queued.length || runs.some((r) => r.status === 'running') ? 'dispatching'
     // 这一轮没结尾（最后一行不是写完的回复、也不是中断标记）就算在想，不看多久没写记录：Claude Code 要等整块想完才落盘
-    : !session.last?.ended && now - session.last_at < BUSY_MAX || tools.some((t) => now - t.since < 600000) ? 'thinking' : 'idle';
+    : !session.last?.ended && now - (session.said_at ?? session.last_at) < BUSY_MAX || tools.some((t) => now - t.since < 600000) ? 'thinking' : 'idle';
   return { state, waiting };
 }
 // 输入和输出都明确是 0（一次请求都没完成）；没报用量的不算（和 board/web/04-rates.js 同一条规则）
@@ -425,12 +425,13 @@ export function createUniverse(options) {
   const read = (now = options.now?.() ?? Date.now()) => {
     const cutoff = now - hours * 3600000, found = new Set(), older = new Map(), oldFiles = new Map();
     const lineage = { ...desktop(), sessions }, { hidden, aliases } = lineage;
-    // A recent dispatch can wake an old conversation. Only open old transcripts
-    // that own such work, including the current ID after a desktop resume.
-    const recorded = readRuns(now), active = new Set();
+    // 最近派过任务的对话，记录再旧也读、也列出来（active，桌面版换过 id 的另外加上现在的 id）；别的旧记录不打开。
+    // dispatching 只有任务直接记着的会话 id，而且那个任务够列出一颗星（有工作目录和开始时间）
+    const recorded = readRuns(now), active = new Set(), dispatching = new Set();
     for (const r of recorded) {
       if (!r.session || hidden.has(r.session) || !(r.status === 'running' || (r.ended_at ?? r.started_at) >= cutoff)) continue;
       active.add(r.session);
+      if (runs.get(r.id)?.meta.cwd && Number.isFinite(r.started_at)) dispatching.add(r.session);
       if (aliases.has(r.session)) active.add(aliases.get(r.session));
     }
     if (now - listedAt >= 2000) {
@@ -485,10 +486,10 @@ export function createUniverse(options) {
     for (const id of sessions.keys()) if (!found.has(id)) sessions.delete(id);
     // 同一个对话先前的对话记录（桌面版重启、恢复后换了会话 id）并进现在的那一份：不单独列，它派出的任务和 Claude Code 的用量
     // 算到现在这个对话上（用量按消息 id 去重，几份记录之间抄过来的消息不重算，抄过来时用量写成 0 的那份不算，见 keepUsage）。先前的记录超出时间窗口的也算（星图一行是对话的全部）。
-    // 现在那一份还没有（还没写出来、超出时间窗口）时照常单独列
+    // 现在那一份还没有（还没写出来、超出时间窗口）时照常单独列；但现在的 id 已经派过任务的，先前的也并过去，不然同一个对话列成两颗星
     const merged = new Map();
     for (const [prior, id] of aliases) {
-      if (sessions.get(id)?.last_at != null || (!sessions.has(prior) && !oldFiles.has(prior))) merged.set(prior, id);
+      if (sessions.get(id)?.last_at != null || dispatching.has(id) || (!sessions.has(prior) && !oldFiles.has(prior))) merged.set(prior, id);
     }
     const view = (session) => {
       const priors = [...merged].filter(([prior, id]) => id === session.id && (sessions.has(prior) || oldFiles.has(prior))).map(([prior]) => prior);
@@ -512,8 +513,7 @@ export function createUniverse(options) {
     // 例外是派过任务的对话（同一台机器上桌面版和终端里的 claude 混用时）：不列的话它的看板链接飞不进去。
     // 一份桌面版元数据都没有（只用命令行）时全部照列
     const desktopOnly = lineage.known?.size > 0, dispatched = desktopOnly ? new Set(all.map((r) => r.session)) : null;
-    // A remote host's transcript may never exist here. Use only recorded dispatch
-    // activity in that case. A local transcript takes over as soon as it appears.
+    // Claude Code 在别的机器上时，对话记录可能一直不在本机：只按派过的任务列一颗星，本机一有对话记录就以它为准
     const visible = new Map(sessions);
     for (const run of all) {
       if (!run.session || !active.has(run.session) || hidden.has(run.session)) continue;
@@ -521,14 +521,16 @@ export function createUniverse(options) {
       if (!cwd || !Number.isFinite(run.started_at)) continue;
       let s = visible.get(run.session);
       if (s?.file && s.last_at != null) {
-        // Do not advance the cached transcript's timestamp on behalf of a run.
-        visible.set(s.id, { ...s, last_at: Math.max(s.last_at, run.ended_at ?? run.started_at) });
+        // 复制一份再改，不动缓存里的对话。said_at：对话记录自己最后一次动静。判断是不是在想只看它，任务结束不算对话又动了
+        visible.set(s.id, { ...s, said_at: s.said_at ?? s.last_at, last_at: Math.max(s.last_at, run.ended_at ?? run.started_at) });
         continue;
       }
       if (!s || s.file) {
         s = newSession(run.session);
-        s.root = s.cwd = cwd;
-        s.title = `Foreman · ${path.basename(cwd) || cwd}`;
+        // 先前的对话记录还在时，标题和所属项目沿用它的
+        const prior = [...merged].filter(([, id]) => id === s.id).map(([id]) => sessions.get(id)).filter((x) => x?.last_at != null).sort((a, b) => b.last_at - a.last_at)[0];
+        s.cwd = cwd; s.root = prior?.root ?? cwd;
+        s.title = prior?.title ?? prior?.firstPrompt ?? `Foreman · ${path.basename(cwd) || cwd}`;
         s.last = { ended: true };
         visible.set(s.id, s);
       }
