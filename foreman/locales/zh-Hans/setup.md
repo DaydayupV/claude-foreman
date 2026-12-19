@@ -2,7 +2,7 @@
 
 $ARGUMENTS
 
-脚本路径是 `${CLAUDE_PLUGIN_ROOT}/skills/dispatch/scripts/cli.mjs`。配置的写法见 `${CLAUDE_PLUGIN_ROOT}/locales/zh-CN/references/config.md`，动手改配置前先读它。
+脚本路径是 `${CLAUDE_PLUGIN_ROOT}/skills/dispatch/scripts/cli.mjs`。配置的写法见 `${CLAUDE_PLUGIN_ROOT}/locales/zh-Hans/references/config.md`，动手改配置前先读它。
 
 **怎么问用户**（本说明里所有"问"都照这几条）：
 - 用主持方自己的提问方式，Claude Code 里是弹窗（AskUserQuestion）；没有提问工具时，在正文里列出问题和选项，等用户回答。
@@ -28,7 +28,7 @@ $ARGUMENTS
 ## 步骤
 
 **先定语言**（第 1 步之前）：运行 `node "<脚本路径>" language --json`，看 `setting`。
-- `setting` 为 `null`（还没选过，现在的语言是按 `source` 自动判断的）：先弹窗问一次。问题用英文和中文各写一遍（英文在前），比如"Which language should foreman use? / foreman 用哪种语言？"；选项三个："English"、"简体中文"、"跟随系统"（描述写明系统现在识别成哪种语言；Windows 上看的是区域格式，不一定是界面语言）。用户级 Claude Code 设置（`CLAUDE_CONFIG_DIR` 或 `~/.claude` 下的 `settings.json`）写了 `language`、看得出是中文或英文时，推荐它对应的那一项；否则推荐现在生效的那一项。选完运行 `language --set <en | zh-CN | auto> --no-backup`（第 7 步改配置时照常备份，这里不另留一份）。选的语言和这份说明不同时，改读另一种语言的 setup 说明，从第 1 步接着做，之后的回复都用新语言。
+- `setting` 为 `null`（还没选过，现在的语言是按 `source` 自动判断的）：先弹窗问一次。问题用英文和中文各写一遍（英文在前），比如"Which language should foreman use? / foreman 用哪种语言？"；选项三个："English"、"简体中文"、"跟随系统"（描述写明系统现在识别成哪种语言；Windows 上看的是区域格式，不一定是界面语言）。用户级 Claude Code 设置（`CLAUDE_CONFIG_DIR` 或 `~/.claude` 下的 `settings.json`）写了 `language`、看得出是中文或英文时，推荐它对应的那一项；否则推荐现在生效的那一项。选完运行 `language --set <en | zh-Hans | auto> --no-backup`（第 7 步改配置时照常备份，这里不另留一份）。选的语言和这份说明不同时，改读另一种语言的 setup 说明，从第 1 步接着做，之后的回复都用新语言。
 - `setting` 已经有值：不问，在 ⑥ 的总结里写一句当前语言和改法。
 - `source` 为 `env` 时，语言由环境变量 `FOREMAN_LANG` 决定，配置里的选择不起作用：问之前先告诉用户，选完提醒去掉这个变量。
 
@@ -86,7 +86,7 @@ $ARGUMENTS
    - **附带的确认放进同一个弹窗**：④ 的推荐里有新加 `agy cli` 协作方时，弹窗之前先运行 `node "<脚本路径>" agy-guard status`（只读），需要装守卫时把下面"agy 守卫的同意"作为同一个弹窗的第二个问题；推荐里有给 opencode、pi、agy 或 CodeBuddy 写 `run_access: "shell"` 时，再加一个问题"<协作方> 的 shell 档没有系统沙箱，命令以你的账户权限运行、能访问整台机器，接受吗？"，选项"接受，用 shell 档"、"改用 edit 档（只改项目里的文件，不运行命令）"、"不让它做执行"。主问题选了"先不改"时，附带的问题作废。
    - 选"逐项调整"：只问推荐要改或要删的项，推荐"保持现状"的不问（用户想改可以在"其他"里写）。每个问题写成"<对象>：现在 <现状>，推荐 <推荐>，怎么改？"，选项第一个是推荐的做法（标"（推荐）"），接着一两个可行的其他做法（推理强度只给 ② 里有的档位），最后是"保持现状"；每个选项的描述按下面"重要选项的说明"写含义和后果。一次最多 4 个问题，分几次问完；超过 8 项时先问前 8 项，其余请用户直接回复编号和改法。用户改了某一项后，和它相关的建议跟着重新给（比如换了模型，推理强度要从新模型的档位里选）。
    - 选"先不改"：跳到第 8 步，除了把暂停确认按现在的值写全（第 8 步开头），不改配置；只写模型特长文档、可以自己改的文件和总结。
-   - **agy 守卫的同意**：确认的结果里要新加 `agy cli` 协作方、`agy-guard status` 的 `installed` 为 `false` 时问（能和上面的确认合在同一个弹窗里就合；`installed` 为 `true`、只是 `valid` 为 `false` 时，多半是插件升级后守卫文件旧了：写完配置后的 check 会自动换成新版，不用问；check 仍报守卫没装或不完整时再这样问）"要在 ~/.gemini/config/ 下安装 foreman 的 agy 守卫吗？"。描述写清：会在 agy 的全局 `hooks.json` 里加一个 `foreman-guard` 条目，并写一个启动器和守卫脚本，原来的 `hooks.json` 先备份；平时用 agy 不受影响，每次工具调用多约 0.1 秒；foreman 在某个目录里运行 agy 期间，你在同一目录里自己用 agy 会被拦下工具调用；随时可以用 `agy-guard uninstall` 撤掉。选项："同意安装（推荐）"、"不加 agy"。选"不加 agy"时，这次不加任何 `agy cli` 协作方，其余建议照改。每次运行 setup 都要重新问，不沿用以前的回答。
+   - **agy 守卫的同意**：确认的结果里要新加 `agy cli` 协作方、`agy-guard status` 的 `installed` 为 `false` 时问（能和上面的确认合在同一个弹窗里就合；`installed` 为 `true`、只是 `valid` 为 `false` 时，多半是插件升级后守卫文件旧了；`installed` 为 `false` 而 `legacy` 为 `true` 时，是以前装在全局 `hooks.json` 里的旧守卫：这两种情况写完配置后的 check 都会自动处理（换成新版，或迁到新位置），不用问；`disabled` 为 `true` 时是用户自己停用的，不要问，在 ⑥ 里说明守卫被停用、foreman 不会派 agy；check 仍报守卫没装或不完整时再这样问）"要安装 foreman 的 agy 守卫吗？"。描述写清：守卫写在 foreman 自己的目录（`~/.claude/foreman/agy-guard/`）里，只在 foreman 启动的 agy 里加载，你自己用 agy CLI 和 Antigravity 桌面版时不会运行它；全局 `~/.gemini/config/hooks.json` 里有以前装的旧条目时，先备份再移除；需要 agy 1.5.30 或更高版本；你手动续接 foreman 建的 agy 会话时，工具会被拦下；随时可以用 `agy-guard uninstall` 撤掉。选项："同意安装（推荐）"、"不加 agy"。选"不加 agy"时，这次不加任何 `agy cli` 协作方，其余建议照改。每次运行 setup 都要重新问，不沿用以前的回答。
 
 7. **改配置**：
    - 改写法（用户在 ④ 里同意时）：在其余改动之前运行 `node "<脚本路径>" layout --cwd "<当前项目目录>"`；它给要改的文件各建一份备份（输出里的 `backup`），这份就算这次新建的备份，下面不用再备份同一个文件。用户没同意改写法的文件，不替它改写法：`layout --cwd` 会同时改用户配置和项目配置，用户只同意改项目配置的写法时不用它，按一项一行手改项目配置（先照下面的规则备份）；只同意改用户配置的写法时，运行不带 `--cwd` 的 `layout`。
@@ -152,7 +152,7 @@ $ARGUMENTS
 - 推理强度只从 ② 里列出的档位选，按模型的档位分两种（`config` 输出里候选的 `tier`，或者 `cli.mjs tiers --model <模型>`；未评级的按中档算）：
   - **弱档、中档模型三级都选最高档**（比如 `max`、`xhigh`；只有一档的就用那一档）。它们主要当第 1 轮独立出稿的广度席，想得深一点才更容易查出别人漏的东西；这类模型便宜，开到最高档多花得有限。价格明显偏高的弱档模型照样用最高档，但按下面的规则只放在 complex。
   - **强档模型按等级选**：simple 选偏低的一档（比如 `medium`），normal 选默认档或高一档（比如 `high`），complex 选最高的常用档（比如 `max`）。更高的档位在说明里写着明显更慢、更贵时，用户要求才推荐。
-- 执行只能交给 `codex cli`，或者写了 `run_access` 的 `opencode cli` / `pi cli` / `agy cli` / `codebuddy cli`。审查优先用 Codex（能跑只读命令核实，也是目前唯一能看图、能做截图检查的），opencode、pi 和 CodeBuddy 也能审。API 能参加讨论和审查，审查时只审文本材料（补丁、文件内容），不能审截图。
+- 执行只能交给 `codex cli`，或者写了 `run_access` 的 `opencode cli` / `pi cli` / `agy cli` / `codebuddy cli`。审查优先用 Codex（能跑只读命令核实，也能看图、做截图检查），opencode、pi、agy 和 CodeBuddy 也能审，其中 agy 也能看图。API 能参加讨论和审查，审查时只审文本材料（补丁、文件内容），不能审截图。
 - Codex 的讨论和审查推荐设只读沙箱：在 `agents.<代号>.sandbox` 里把 `review`、`discuss` 设成 `"read-only"`，系统会拦下写入（结果的只读保障是 `sandbox`）；不设时只靠规则和事后对比快照（`audited`）。Windows 上设之前看 ① 的 Codex 沙箱：只读沙箱起不来时，按 `check` 的修法在 `~/.codex/config.toml` 的 `[windows]` 里写 `sandbox = "unelevated"`。执行的沙箱不在这里改。
 - 审查尽量和执行用不同的模型：同一个模型审自己写的改动，盲区会重复。能做审查的只有执行用的那个模型时，照常推荐，并在理由里说明这一点（到时 Claude Code 会在汇报里注明是同一个模型审的）。
 - 同一家厂商的账号可能被 opencode、pi 和 API 共用，并发按账号算（比如有的 Moonshot 账号同时只允许 1 个请求）：同一级讨论里不要放两个用同一个受限账号的参与方。
@@ -170,7 +170,7 @@ $ARGUMENTS
 ④ 的"这几项是什么意思"和弹窗里每个选项的描述，按这里的说法写，用平常的话，一两句讲清管什么、选了会怎样：
 - **暂停确认**（`dispatch.confirm`）：Claude Code 在哪几处先停下来问你。默认那一套只在两处问：3 级讨论结束后按结论动手之前，2 级及以上的审查结束后返工之前；另外每个新的图像交付物要你选路线。全自动是哪里都不问，每步都问是讨论、执行、审查开始前和整合前都问。你点名要做的事开始前不再问。
 - **场景模式**（code、research）：给不同类型的工作配不同的人选，比如代码审查只用最强的两家，研究结论的审查多找几家、留补漏席。怎么分由偏好文件里的场景路由说明，没写到的情况用默认那套。
-- **run 格子里的主持方**（候选里写 `{ "agent": "claude code" }`）：模型特长文档里写明 Claude Code 的模型更擅长的活（默认是界面视觉定稿和给人读的文字），由它自己做；其余照样派给格子里的外部候选。格子里有必选的外部候选时，照常交给必选方。不写的话，这几类活也会派出去。
+- **run 格子里的主持方**（候选里写 `{ "agent": "claude code" }`）：模型特长文档里写明 Claude Code 的模型更擅长的活（默认是界面视觉定稿，Opus 以外的 Claude 模型还有给人读的文字），由它自己做；其余照样派给格子里的外部候选。格子里有必选的外部候选时，照常交给必选方。不写的话，这几类活也会派出去。
 - **模型特长文档**（`models.md`）：你按使用体验写各模型擅长什么、有什么短处，Claude Code 挑人、写任务说明、验收、权衡意见时参考。每节的标题写模型名就行，不写接入方式，同一个模型经哪种 CLI 或 API 调用都用这一节；可以只写一部分（`claude-opus` 对得上 Opus 的各个版本），也可以用逗号并列几个模型。setup 只给哪一节都对不上的模型补一节，不改你写的内容。
 - **讨论和执行能上网**：Codex、opencode、agy 和 CodeBuddy 讨论和执行时能上网查资料，审查时不能，pi 和 API 模型不能。Codex 照你 `~/.codex/config.toml` 里的 `web_search`，没写就实时搜；opencode 只能读已知网址，配了网页搜索服务才能搜；agy 能搜网页，它的浏览器要你的 Chrome 开着远程调试才用得上。网上查到的说法要附链接，Claude Code 核实后才采信。
 - **执行权限**（`run_access`）：opencode、pi、agy、CodeBuddy 默认不做执行。`"edit"` 只能改项目里的文件、不能运行命令，测试由 Claude Code 事后跑；`"shell"` 还能运行命令，但没有系统沙箱，命令以你的账户权限运行、能访问整台机器。Codex 做执行时用它自己的沙箱，不靠这一项。
@@ -180,7 +180,10 @@ $ARGUMENTS
 - **网页看板**：在浏览器里看本机所有对话和派发进度，开着时每次派出都先给一个网页链接，不再自动打开终端实时查看。服务约占 100–130 MB 内存，浏览器标签页约 60–90 MB。
 
 ## 这一版的新东西
-④ 的"这一版的新东西"按这里逐条写一行（1.4.0 和 1.3.0）：
+④ 的"这一版的新东西"按这里逐条写一行（1.5.0、1.4.0 和 1.3.0）：
+- **agy 要 1.5.30 或更高版本**：运行 `agy --version` 看一下，旧的先升级；升级之前 foreman 不会启动它。
+- **agy 守卫不再影响你自己用的 agy**：守卫从 agy 的全局钩子挪进了 foreman 自己的目录，Antigravity 桌面版和你自己的 agy 命令行不会再因为它弹确认。全局里的旧条目，下次 foreman 用到 agy 时会先备份再移除。
+- **agy 能审图了**：视觉审查现在可以交给 agy，以前只有 Codex 能做。不用操作。
 - **一个插件，两种语言**：中英两个插件合成了一个 `foreman`，命令都是 `/foreman:...`；语言在这次 setup 开头选，以后用 `/foreman:setup English` 或 `/foreman:setup 中文` 改。装过旧的 `foreman-en` 的，照 ① 后面的提示卸掉。
 - **暂停确认**：默认会在 3 级讨论和 2 级及以上审查结束后先问你，再按结论动手。不用操作；想换成全自动或每步都问，在 ④ 里改。
 - **模型特长文档**：这次 setup 会生成 `models.md`，请你之后补上各模型的擅长和短处。

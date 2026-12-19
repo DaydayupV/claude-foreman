@@ -2,9 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { once } from 'node:events';
 import { pathToFileURL } from 'node:url';
-import { plannedSandbox as sandbox, hostArgs, output, failed, baseConfig, seedRun, liveStart, taskArgs, write, json, poll, opencodeAgent, piAgent, apiAgent, ROOT, BRIDGE, MESSAGES } from './helpers.mjs';
+import { plannedSandbox as sandbox, hostArgs, output, failed, baseConfig, seedRun, liveStart, taskArgs, write, json, poll, opencodeAgent, piAgent, apiAgent, ROOT, BRIDGE, MESSAGES, spawned } from './helpers.mjs';
 import { discussion } from './fixtures/reports.mjs';
 import { apiServer } from './fake/api-server.mjs';
 import { MAX_REVIEW_CHARS, reviewPatchText } from '../foreman/skills/dispatch/scripts/review-scope.mjs';
@@ -373,7 +372,7 @@ test('旧计划 status --group 计划行显示未启动及运行中的 gap seat 
   const meta = { plan: p.plan_id, group: 'plan-group', kind: 'discuss', mode: 'discuss' };
   seedRun(h, '20000101-main', { ...meta, seat: 1 }, { report: discussion });
   const peer = h.start('-e', ['setInterval(()=>{},1000)']);
-  await once(peer.child, 'spawn');
+  await spawned(peer.child);
   seedRun(h, '20000101-gap', { ...meta, seat: 3, status: 'running', pid: peer.child.pid,
     started_at: new Date().toISOString(), ended_at: undefined });
   const status = output(await h.bridge(['status', '--plan', p.plan_id]));

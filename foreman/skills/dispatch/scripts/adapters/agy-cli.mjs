@@ -1,4 +1,4 @@
-// Agy CLI：执行、只读讨论和审查，全局守卫自检、stream-json 翻译、清单和 check。
+// Agy CLI：执行、只读讨论和审查，守卫自检、stream-json 翻译、清单和 check。
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -7,17 +7,27 @@ import { SCHEMA, DISCUSS_SCHEMA, REVIEW_SCHEMA } from '../config.mjs';
 import { MAX_REVIEW_CHARS, reviewPatchText } from '../review-scope.mjs';
 import { newRunDir, isCancelled, cancelSource, announceBoard } from '../records.mjs';
 import { startRun, finishDiscussion, execute, eventWriter, runLimits, reportWithRepair, spawnCli, validateSchema } from '../runner.mjs';
-import { M, die, killTree, readAttachments, filesOutside, focusFiles, relativePath, closestMatches, sleep } from '../util.mjs';
+import { M, die, killTree, readAttachments, readImages, filesOutside, focusFiles, relativePath, closestMatches, sleep } from '../util.mjs';
 import { D, modelLabel, toolLabel } from '../format.mjs';
 import { defaultMaxParallel } from './parallel.mjs';
 import { AGY_EFFORTS, splitAgyModel, agyFamilies, agyModelId } from './agy-models.mjs';
-import { agyCommand, guardEnvironment, policyFor, prepareAgyRun, preflightAgy, scanProject, unsafeWriteRoot, queryAgy, probeSandbox, agySandboxInfo, windowsSandboxSettings, workDir, removeWorkDir, timeLeft } from './agy-setup.mjs';
+import { agyCommand, guardWorkspace, guardEnvironment, policyFor, prepareAgyRun, preflightAgy, scanProject, unsafeWriteRoot, queryAgy, probeSandbox, agySandboxInfo, windowsSandboxSettings, workDir, removeWorkDir, timeLeft } from './agy-setup.mjs';
 import { spawnSync } from 'node:child_process';
 
-const capabilities = { modes: ['run', 'discuss', 'review'], isolation: 'tools', reads_code: true, reads_images: false, native_schema: false,
+// read_file 把图片本身交给模型（2026-12 实测 gemini-4-neon 能说出图里的形状、颜色和数量），所以能做 visual 审查。
+const capabilities = { modes: ['run', 'discuss', 'review'], isolation: 'tools', reads_code: true, reads_images: true, native_schema: false,
   native_review: false, images: false, resume: true, command_start_events: true };
 const PROGRESS_MS = Number(process.env.FOREMAN_TEST_PROGRESS_MS) || 5000;
 const TOOL_FAILED = 'tool failed';
+const MIN_AGY_VERSION = '1.5.30';
+export function agyVersion(text, agent) {
+  // 升级提示里也可能有版本号，只认第一行非空行开头的版本。
+  const version = /^(?:agy |v)?(\d+\.\d+\.\d+)/.exec(text.trim())?.[1];
+  if (!version) throw new Error(M.agyVersionUnreadable(text.trim()));
+  if (version.localeCompare(MIN_AGY_VERSION, 'en', { numeric: true }) < 0)
+    throw new Error(M.agyVersionTooOld(version, MIN_AGY_VERSION, agyCommand(agent).file));
+  return version;
+}
 const modelProblem = (e) => e.code === 'agyModelMissing' ? M.agyModelMissing(e.args[0], closestMatches(e.args[0], e.args[1]).join(', '))
   : e.args ? M[e.code](...e.args) : e.message;
 const usageOf = (u) => ({ input_tokens: (u.input_tokens || 0) + (u.cache_read_tokens || 0), cached_input_tokens: u.cache_read_tokens || 0,
@@ -43,7 +53,9 @@ function agyArgs({ model, session, sandbox, sandboxSettings, runDir, addDirs = [
   return ['-p=', '--input-format', 'stream-json', '--output-format', 'stream-json', '--model', model,
     ...(sandboxSettings ? ['--settings', JSON.stringify(sandboxSettings)] : ['--dangerously-skip-permissions']),
     '--disable-slash-commands', '--log-file', path.join(runDir, 'agy.log'),
-    ...(sandbox ? ['--sandbox'] : []), ...(session ? ['--conversation', session] : []), ...addDirs.flatMap((d) => ['--add-dir', d])];
+    ...(sandbox ? ['--sandbox'] : []), ...(session ? ['--conversation', session] : []),
+    // 只在启动时加载钩子，不能把守卫目录加入读取策略或续接继承的目录。
+    ...addDirs.flatMap((d) => ['--add-dir', d]), '--add-dir', guardWorkspace()];
 }
 
 async function runAgy(options) {
@@ -120,9 +132,16 @@ async function runOnce({ agent, model = agent.model, cwd, addDirs = [], access =
     child.stderr.on('data', (chunk) => { out.stderrTail = (out.stderrTail + chunk).slice(-4000); fs.appendFileSync(path.join(runDir, 'stderr.log'), chunk); });
     // agy 在模型端断流时自己重试，只在 --log-file 里写一行"Run: attempt N failed (原因), retrying in Xs"，事件流里没有：
     // 每秒读一次日志新增的部分，读到就转告调用方（状态和看板显示"N 秒后重试"），结束时再读一次
-    // 从这次启动时的长度读起：同一个记录目录里修报告格式的那次请求，不能把上一次的重试再算一遍
+    // 启动前已清空日志，从头读，避免漏掉进程刚启动时的钩子错误。
     const logFile = path.join(runDir, 'agy.log');
-    let logAt = fs.existsSync(logFile) ? fs.statSync(logFile).size : 0, logRest = '';
+    let logAt = 0, logRest = '', hookFailure;
+    const scanLine = (line) => {
+      hookFailure ??= /pre-tool hook "[^"]*foreman-guard[^"]*" failed:\s*(.*)/.exec(line)?.[1].slice(0, 300);
+      const m = /Run: attempt (\d+) failed \((.*)\), retrying in ([\d.]+)(ms|s)\b/.exec(line);
+      if (!m) return;
+      const retry = { attempt: Number(m[1]), error: m[2], wait_s: Math.round(Number(m[3]) / (m[4] === 'ms' ? 1000 : 1)) };
+      out.retries.push(retry); lastAt = Date.now(); onRetry?.(retry);
+    };
     const scanLog = () => {
       let size;
       try { size = fs.statSync(logFile).size; } catch { return; }
@@ -133,12 +152,7 @@ async function runOnce({ agent, model = agent.model, cwd, addDirs = [], access =
       logAt = size;
       const lines = (logRest + buf.toString('utf8')).split('\n');
       logRest = lines.pop();
-      for (const line of lines) {
-        const m = /Run: attempt (\d+) failed \((.*)\), retrying in ([\d.]+)(ms|s)\b/.exec(line);
-        if (!m) continue;
-        const retry = { attempt: Number(m[1]), error: m[2], wait_s: Math.round(Number(m[3]) / (m[4] === 'ms' ? 1000 : 1)) };
-        out.retries.push(retry); lastAt = Date.now(); onRetry?.(retry);
-      }
+      for (const line of lines) scanLine(line);
     };
     const timer = setTimeout(() => stop('timeout'), Math.max(1, timeoutMs));
     const poll = setInterval(() => {
@@ -153,10 +167,19 @@ async function runOnce({ agent, model = agent.model, cwd, addDirs = [], access =
       try {
         if (buf.trim()) record(buf);
         scanLog();
+        // 最后一行可能早已被轮询读到，但直到退出都没有换行。
+        scanLine(logRest);
         if (out.retries.length) out.notes.push(M.agyRetried(out.retries.length, out.retries.at(-1).error));
         out.code = code;
         if (isCancelled(runDir)) out.status = 'cancelled';
-        if (tools && (!fs.existsSync(decisions) || fs.statSync(decisions).size <= before)) out.errors.push(M.agyDecisionsMissing);
+        // agy 1.5.25 起钩子出错会放行工具，即使交回完整回复也不能采用。
+        if (hookFailure !== undefined) {
+          out.errors.push(M.agyGuardHookFailed(hookFailure));
+          out.errorCode = 'AGY_GUARD_FAILED';
+          out.status ||= 'failed';
+        }
+        // 用了工具却没有决定记录，说明守卫没生效：和钩子出错一样按守卫故障处理，探针遇到也直接中止。
+        if (tools && (!fs.existsSync(decisions) || fs.statSync(decisions).size <= before)) { out.errors.push(M.agyDecisionsMissing); out.errorCode = 'AGY_GUARD_FAILED'; }
         const result = out.result;
         if (!result) out.errors.push(M.agyNoResult(out.stderrTail.trim()));
         else if (result.status !== 'SUCCESS') {
@@ -186,7 +209,8 @@ async function executeAgy(ctx) {
   const review = ctx.kind === 'review', exec = ctx.kind === 'exec';
   if (exec && unsafeWriteRoot(cwd)) die(M.agyWriteRootUnsafe(cwd));
   const schemaText = fs.readFileSync(review ? REVIEW_SCHEMA : exec ? SCHEMA : DISCUSS_SCHEMA, 'utf8');
-  const files = readAttachments(opts.file, cwd, false), schema = JSON.parse(schemaText), outside = filesOutside(files, [cwd, ...ctx.addDirs]);
+  const visual = review && ctx.reviewTarget === 'visual';
+  const files = visual ? readImages(opts.file, cwd) : readAttachments(opts.file, cwd, false), schema = JSON.parse(schemaText), outside = filesOutside(files, [cwd, ...ctx.addDirs]);
   if (outside.length) die(M.filesOutsideCwd(ctx.agentName, M.list(outside), true));
   let prompt, promptFor;
   if (review) {
@@ -199,7 +223,8 @@ async function executeAgy(ctx) {
       if (material.tooLarge) die((scope.kind === 'commit' ? M.reviewCommitTooLarge : M.reviewTooLarge)(material.chars, MAX_REVIEW_CHARS));
       parts.push(M.reviewMaterial(material.fileList, material.patch, material.fence, material.note));
     }
-    promptFor = (shell) => [M.agyReviewPrompt(cwd, scope?.description || ctx.reviewTarget, shell), ...parts, M.reviewFooter(ctx.reviewTarget), M.reviewSchemaFooter(schemaText)].join('\n\n');
+    const lead = (shell) => visual ? M.agyReviewPromptVisual(cwd) : M.agyReviewPrompt(cwd, scope?.description || ctx.reviewTarget, shell);
+    promptFor = (shell) => [lead(shell), ...parts, M.reviewFooter(ctx.reviewTarget), M.reviewSchemaFooter(schemaText)].join('\n\n');
   } else if (exec) prompt = ctx.parent
     ? `${brief}${focusFiles(files)}\n\n${M.resumeFooter}\n\n${M.opencodeRunResumeFooter}\n`
     // 附加目录对 agy 的执行只能读（守卫拒绝写入），不能照通用写法写成“另可改动”。
@@ -325,13 +350,14 @@ async function agySession(run, schema, promptFor) {
     const version = queryAgy(agent, ['--version'], 60000, deadline);
     timeLeft(deadline);
     if (version.error || version.status !== 0) throw new Error(M.agyQueryFailed('--version', version.error?.message || version.stderr));
+    const currentVersion = agyVersion(version.stdout, agent);
     const cat = agyCatalog(agent, deadline);
     modelId = cat.ok ? agyModelId(model, effort, cat.models) : split.effort || !effort || effort === 'default' ? model : `${model}-${effort}`;
     meta.agy_model_id = modelId;
     ctx.effort = meta.effort = splitAgyModel(modelId).effort;
     writeMeta();
     if (!exec) {
-      const probe = await probeSandbox({ agent, cwd, addDirs, version: version.stdout.trim(), run: lowLevel, deadline });
+      const probe = await probeSandbox({ agent, cwd, addDirs, version: currentVersion, run: lowLevel, deadline });
       timeLeft(deadline);
       sandbox = probe.available;
       let sandboxReason;
@@ -398,7 +424,7 @@ async function checkAgy(name, agent, efforts = [], catalog = () => agyCatalog(ag
     scanProject(cwd);
     const version = queryAgy(agent, ['--version']);
     if (version.error || version.status !== 0) throw new Error(M.agyQueryFailed('--version', version.error?.message || version.stderr));
-    out.version = version.stdout.trim();
+    out.version = agyVersion(version.stdout, agent);
     const cat = catalog();
     if (!cat.ok) throw new Error(cat.error);
     out.efforts = efforts.map((e) => {

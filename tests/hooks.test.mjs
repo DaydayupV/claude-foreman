@@ -2,9 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { once } from 'node:events';
 import { pathToFileURL } from 'node:url';
-import { sandbox, output, write, seedRun, ROOT } from './helpers.mjs';
+import { sandbox, output, write, seedRun, ROOT, spawned } from './helpers.mjs';
 
 const reminder = (h, language) => h.hook('session-reminder.mjs', { cwd: h.cwd }, { env: { FOREMAN_LANG: language } });
 
@@ -175,7 +174,7 @@ test('会话提醒以已退出任务的结果为准，没有结果仍提醒中�
 
 test('会话提醒批量识别复用进程号的旧 running，保留当前 runner 且不回写记录', async (t) => {
   const h = sandbox(t), sleeper = h.start('-e', ['setInterval(() => {}, 1000)'], { timeout: 180000 });
-  await once(sleeper.child, 'spawn');
+  await spawned(sleeper.child);
   const meta = { status: 'running', pid: sleeper.child.pid, ended_at: undefined };
   const started_at = new Date(Date.now() - 3600000).toISOString();
   const dirs = ['old-runner-a', 'old-runner-b'].map((id) => seedRun(h, id, { ...meta, started_at }));
@@ -210,7 +209,7 @@ await import(${JSON.stringify(pathToFileURL(path.join(ROOT, 'foreman/hooks/sessi
 
 test('会话提醒以 3000 毫秒查询，查询失败仍输出其余提醒', async (t) => {
   const h = sandbox(t), sleeper = h.start('-e', ['setInterval(() => {}, 1000)']);
-  await once(sleeper.child, 'spawn');
+  await spawned(sleeper.child);
   seedRun(h, 'query-timeout', { status: 'running', pid: sleeper.child.pid, started_at: new Date(Date.now() - 3600000).toISOString() });
   seedRun(h, 'already-interrupted', { status: 'interrupted' });
   const capture = path.join(h.home, 'query-timeouts.json');
@@ -391,7 +390,7 @@ test('Claude Code 关掉后台任务时派发守卫放行前台派发，没关�
 
 test('会话提醒核对期间任务写好结果时以结果为准，不误报中断', async (t) => {
   const h = sandbox(t), sleeper = h.start('-e', ['setInterval(() => {}, 1000)']);
-  await once(sleeper.child, 'spawn');
+  await spawned(sleeper.child);
   const dir = seedRun(h, 'finished-during-query', { status: 'running', pid: sleeper.child.pid, started_at: new Date(Date.now() - 3600000).toISOString() });
   const script = h.write('hook-finish-during-query.mjs', `import fs from 'node:fs';
 import childProcess from 'node:child_process';

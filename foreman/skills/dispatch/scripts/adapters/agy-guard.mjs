@@ -1,14 +1,25 @@
-// foreman 1.2.0 的 agy 守卫；正文 sha256: a6c23a28c8ca19e193aed8b8a0b97f16ceb73ce4d621d99766cae23e3acd8b47
+// foreman 1.2.0 的 agy 守卫；正文 sha256: a23460740bcb2d95088fba41a1af2e62914c3e8eda5c8ab8f3918a78ac60c866
 // 只依赖 Node 内置模块，复制到用户目录后仍可独立运行。
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawnSync } from 'node:child_process';
+import { json } from 'node:stream/consumers';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+
+// 同步系统调用卡住时工作线程会拖住整个进程退出。单独启动检查进程，给 agy 的 10 秒时限留两秒。
+const checking = process.argv[2] === '--check', started = Date.now();
+let input = {}, policy, checker, answered = false;
+const timer = !checking && setTimeout(() => {
+  // finish 先输出拒绝再记录，记录写完或到 9.5 秒就退出；检查进程要结束掉，免得它拖住退出。
+  finish(deny('the guard took too long to decide'));
+  checker?.kill('SIGKILL');
+}, 8000);
 
 // read_file 实测会带 StartLine / EndLine 只读一段；agy 1.4.9 起有时还带 ByteOffset（从第几个字节读起）。
 const READ_KEYS = ['Path', 'StartLine', 'EndLine', 'ByteOffset'];
-const KEYS = { read_file: READ_KEYS, view_file: READ_KEYS, edit_file: ['Path', 'Target', 'Replacement'],
+const KEYS = { read_file: READ_KEYS, view_file: READ_KEYS, edit_file: ['Path', 'Target', 'Replacement', 'Edits', 'AllowMultiple'],
   write_file: ['Path', 'Content', 'Overwrite'], run_command: ['CommandLine', 'WaitMsBeforeAsync', 'toolSummary'],
   search_web: ['query', 'domain', 'toolSummary'], read_url_content: ['Url', 'toolSummary'],
   invoke_subagent: ['Prompt', 'Role', 'TypeName', 'toolSummary'] };
@@ -34,7 +45,6 @@ const object = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const deny = (reason) => ({ decision: 'deny', reason: `foreman guard: ${reason}` });
 // 网络共享的根（\\服务器\共享），用来在碰文件系统之前判断：访问共享会让 Windows 先连上对方、送出登录凭据。
 const share = (p) => process.platform === 'win32' && /^(?:\\\\|\/\/)([^\\/]+)[\\/]+([^\\/]+)/.exec(p)?.slice(1, 3).join('\\').toLowerCase();
-let matchedMarkers = [];
 
 // 和 pi 一样展开符号链接、junction，以及尚不存在的最后几层路径。
 function realPath(p, writing = false) {
@@ -158,51 +168,6 @@ function agyPath(value) {
   if (p.includes('\0') || process.platform === 'win32' && (/^(?:\\\\|\/\/)[?.][\\/]/.test(p) || p.slice(2).includes(':'))) throw new Error('unsupported Path');
   return p;
 }
-function activeMarkers() {
-  const dir = path.join(os.homedir(), '.claude', 'foreman', 'agy-markers');
-  if (!fs.existsSync(dir)) return [];
-  const active = [];
-  for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.json'))) {
-    const full = path.join(dir, file);
-    const marker = JSON.parse(fs.readFileSync(full, 'utf8'));
-    // 第 3.2 节：强制结束后不必等最长时限；EPERM 仍按进程活着处理。
-    if (marker.pid) try { process.kill(marker.pid, 0); } catch (e) {
-      if (e.code === 'ESRCH') { try { fs.rmSync(full, { force: true }); } catch { /* 清理不影响判断 */ } continue; }
-    }
-    if (Date.parse(marker.expires_at) > Date.now()) active.push({ ...marker, file: full });
-  }
-  return active;
-}
-function processStartTimes(pids) {
-  const times = new Map(pids.filter((pid) => Number.isInteger(pid) && pid > 0).map((pid) => [pid, null]));
-  if (!times.size) return times;
-  const ids = [...times.keys()].join(',');
-  const powershell = path.join(process.env.SystemRoot || 'C:/Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-  try {
-    const r = process.platform === 'win32'
-      ? spawnSync(powershell, ['-NoProfile', '-NonInteractive', '-Command', `Get-Process -Id ${ids} -ErrorAction SilentlyContinue | ForEach-Object { try { [Console]::WriteLine(('{0} {1}' -f $_.Id, $_.StartTime.ToUniversalTime().ToString('o'))) } catch {} }; exit 0`], { encoding: 'utf8', windowsHide: true, timeout: 5000 })
-      : spawnSync('ps', ['-o', 'pid=,lstart=', '-p', ids], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' }, timeout: 5000 });
-    if (r.error || r.signal) return times;
-    for (const line of (r.stdout || '').trim().split(/\r?\n/)) {
-      const match = /^\s*(\d+)\s+(.+)$/.exec(line);
-      if (!match) continue;
-      const pid = Number(match[1]), started = Date.parse(match[2]);
-      if (times.has(pid) && Number.isFinite(started)) times.set(pid, started);
-    }
-  } catch { /* 查询失败时保留 null */ }
-  return times;
-}
-// 只有即将拒绝时才核对身份；睡眠或挂起不影响标记，查询失败仍继续拦截。
-function currentMarkers(markers) {
-  const starts = processStartTimes(markers.filter((m) => m.started_at != null).map((m) => m.pid));
-  return markers.filter((m) => {
-    const started = starts.get(m.pid);
-    // 只有查到的启动时间明显晚于记录值才算 pid 被复用；字段不是数字、查不到或时间更早都继续拦截。
-    if (!Number.isFinite(m.started_at) || started == null || started - m.started_at <= 2000) return true;
-    try { fs.rmSync(m.file, { force: true }); } catch { /* 清理不影响判断 */ }
-    return false;
-  });
-}
 const mcpName = (name) => name.toLowerCase().replace(/[^a-z0-9]/g, '_');
 // 用户服务器规整后的名称可能与内置服务撞名，预载工具的前缀也可能来自较短的服务器名。
 function mcpConfigError(tool, serverName) {
@@ -247,21 +212,6 @@ function webArgumentError(tool, args) {
   }
 }
 function decide(input, policy) {
-  if (!policy) {
-    const markers = activeMarkers();
-    // 第 3.2 节：缺工作目录时不能用 ask 放过可能丢了策略的 foreman 进程。
-    if (!Array.isArray(input.workspacePaths) || !input.workspacePaths.length || !input.workspacePaths.every((p) => typeof p === 'string' && p.trim())) {
-      matchedMarkers = currentMarkers(markers);
-      const marker = matchedMarkers[0];
-      return marker ? deny(`foreman is running agy (run ${path.basename(marker.run_dir || '') || 'unknown'}) and this call has no workspace, so tool calls are paused until that run ends (at the latest ${marker.expires_at})`) : { decision: 'ask' };
-    }
-    const workspaces = input.workspacePaths.map((p) => realPath(path.resolve(p)));
-    matchedMarkers = currentMarkers(markers.filter((marker) => (marker.workspaces || [marker.cwd]).some((p) =>
-      workspaces.some((w) => inside(realPath(p), w) || inside(w, realPath(p))))));
-    const marker = matchedMarkers[0];
-    // 第 3.2 节：丢失环境变量时，跳过权限不能把 ask 变成放行。
-    return marker ? deny(`foreman is running agy in this folder (run ${path.basename(marker.run_dir || '') || 'unknown'}), so tool calls here are paused until that run ends (at the latest ${marker.expires_at}); run "agy-guard status" in foreman to see it`) : { decision: 'ask' };
-  }
   if (!object(policy) || Object.hasOwn(policy, 'web') && typeof policy.web !== 'boolean'
     || !['none', 'read', 'probe', 'edit', 'shell'].includes(policy.access) || !path.isAbsolute(policy.root || '')
     || !fs.statSync(policy.root).isDirectory() || !Array.isArray(policy.add_dirs)
@@ -284,9 +234,25 @@ function decide(input, policy) {
   }
   if (KEYS[tool]) {
     if (!object(args)) return deny('tool arguments must be an object');
-    // 第 4 节：升级后出现新参数时，先拒绝再人工核对。
-    const extra = Object.keys(args).find((k) => !KEYS[tool].includes(k));
-    if (extra) return deny(`unexpected argument ${extra} for ${tool}`);
+    // Edits 只能在顶层 Path 指定的同一个文件里改多处。
+    if (tool === 'edit_file' && Object.hasOwn(args, 'Edits')) {
+      if (!Array.isArray(args.Edits)) return deny('unexpected argument Edits for edit_file');
+      for (const edit of args.Edits) {
+        if (!object(edit)) return deny('unexpected argument Edits for edit_file');
+        const key = Object.keys(edit).find((k) => !['Target', 'Replacement', 'AllowMultiple'].includes(k));
+        if (key !== undefined) return deny(`unexpected argument ${key} for edit_file`);
+      }
+    }
+    // 新增的普通参数不影响权限。只有顶层已知参数会在后面核对，嵌套的路径、命令等不能漏过。
+    const pending = [args];
+    while (pending.length) {
+      const current = pending.pop();
+      for (const [key, value] of Object.entries(current)) {
+        if ((current !== args || !KEYS[tool].includes(key)) && /path|file|dir|folder|cwd|url|uri|command|sandbox|bypass/i.test(key))
+          return deny(`unexpected argument ${key} for ${tool}`);
+        if (value !== null && typeof value === 'object') pending.push(value);
+      }
+    }
   }
   if (webTool) {
     if (tool === 'invoke_subagent' && args.TypeName !== 'browser') return deny('invoke_subagent is only allowed for the browser subagent in this run');
@@ -339,10 +305,15 @@ function decide(input, policy) {
     if (!writing) continue;
     if (owned.some((dir) => within(dir, target))) return deny(`${args.Path} is in agy's or foreman's own settings or run records, which agy tasks may not change`);
     if (inProject) {
-      // 真实路径、按两个项目根写出的路径、受保护入口指向的路径分别查段名，以免把不同路径的段拼成 skills 例外。
-      const written = [];
-      for (const base of [path.resolve(policy.root), root]) {
-        if (inside(base, normalized)) written.push(path.relative(base, normalized));
+      // 真实路径、写出的路径、受保护入口指向的路径分别查段名，以免把不同路径的段拼成 skills 例外。
+      // 写出的路径可能经过项目根或子目录的别名（macOS 的 /var 就是 /private/var 的链接），所以从盘符根往下逐层看真实位置在不在项目里，在的话后面的段照原样查。
+      const written = [], levels = [normalized];
+      while (path.dirname(levels[0]) !== levels[0]) levels.unshift(path.dirname(levels[0]));
+      let real = levels[0];
+      for (const dir of levels) {
+        // 这一层解析不了（还不存在、一时读不了）时，用上一层的真实位置接上这一段，不能跳过。每层只解析一次，路径很深时也不会拖到超时。
+        try { real = fs.realpathSync.native(dir); } catch { if (dir !== levels[0]) real = path.join(real, path.basename(dir)); }
+        if (within(root, real)) written.push(path.join(path.relative(root, real), path.relative(dir, normalized)));
       }
       const paths = [path.relative(root, target), ...written].map((relative) => relative.split(path.sep));
       for (const { name, dir, whole, capped } of guarded) {
@@ -360,25 +331,66 @@ function decide(input, policy) {
   return { decision: 'allow' };
 }
 
-let input = {}, policy = null, result;
-try {
-  input = JSON.parse(fs.readFileSync(0, 'utf8'));
-  if (Object.hasOwn(process.env, 'FOREMAN_AGY_GUARD')) policy = JSON.parse(process.env.FOREMAN_AGY_GUARD);
-  if (Object.hasOwn(process.env, 'FOREMAN_AGY_GUARD') && !policy) throw new Error('invalid policy for this run');
-  result = decide(input, policy);
-} catch (e) {
-  // 第 3.1 / 3.2 节：读不到策略、标记或工具输入时不猜测放行。
-  result = deny(e.message);
-}
-// 命中启动标记的拒绝来自别的 agy 进程，记到单独的文件里，不能算作这次运行的守卫生效证据（第 3.2 节）。
-const recordFile = policy ? 'agy-guard.jsonl' : 'agy-guard-stray.jsonl';
-for (const recordDir of new Set(policy ? [policy.run_dir] : matchedMarkers.map((m) => m.run_dir))) {
-  if (!recordDir || !path.isAbsolute(recordDir) || !['allow', 'deny'].includes(result.decision)) continue;
+function finish(result) {
+  if (answered) return;
+  answered = true;
+  clearTimeout(timer);
+  // 已经回答后若非零退出，启动器会再输出一行，agy 会按非法 JSON 放行。
+  process.on('exit', () => { process.exitCode = 0; });
+  process.on('uncaughtException', () => process.exit(0));
+  const file = policy?.run_dir && path.isAbsolute(policy.run_dir) ? path.join(policy.run_dir, 'agy-guard.jsonl') : null;
   // stream-json 会把 CommandLine 截到约 512 个字符，完整的命令记在这里，验收时对照。
-  const command = input.toolCall?.name === 'run_command' && typeof input.toolCall.args?.CommandLine === 'string' ? { command: input.toolCall.args.CommandLine } : {};
-  try { fs.appendFileSync(path.join(recordDir, recordFile), JSON.stringify({ t: new Date().toISOString(), tool: input.toolCall?.name ?? null,
-    decision: result.decision, reason: result.reason ?? null, ...command }) + '\n'); }
-  // 第 3.2 节：写不出决定记录时不能执行工具。
-  catch { result = deny('cannot record the guard decision'); }
+  const tool = input?.toolCall, command = tool?.name === 'run_command' && typeof tool.args?.CommandLine === 'string' ? { command: tool.args.CommandLine } : {};
+  const record = () => JSON.stringify({ t: new Date().toISOString(), tool: tool?.name ?? null, decision: result.decision, reason: result.reason ?? null, ...command }) + '\n';
+  if (file && result.decision === 'allow') {
+    // 写不出决定记录时不能放行。
+    try { fs.appendFileSync(file, record()); } catch { result = deny('cannot record the guard decision'); }
+    if (result.decision === 'allow') { fs.writeSync(1, JSON.stringify(result) + '\n'); return; }
+  }
+  // 拒绝先回答再记：记录所在的盘卡住时，不能拖过 agy 的 10 秒时限（1.5.25 起超时会放行）。
+  fs.writeSync(1, JSON.stringify(result) + '\n');
+  if (!file) return;
+  const exit = () => process.exit(0);
+  fs.appendFile(file, record(), exit);
+  // 记录写完就退出；写不动时到点强制退出（unref：没有别的事要等时不必等到点）。
+  setTimeout(exit, Math.max(0, 9500 - (Date.now() - started))).unref();
 }
-process.stdout.write(JSON.stringify(result) + '\n');
+
+if (checking) {
+  let result;
+  try {
+    const { input, policy } = await json(process.stdin);
+    result = decide(input, policy);
+  } catch (e) { result = deny(e.message); }
+  process.stdout.write(JSON.stringify(result));
+} else if (!Object.hasOwn(process.env, 'FOREMAN_AGY_GUARD')) {
+  // 提前关管道会让 agy 写入大段输入时出错，按钩子故障放行。
+  for await (const _ of process.stdin) { /* 丢弃 */ }
+  finish(deny('this agy session was not started by foreman, so the foreman guard blocks its tools; start a new agy session instead of resuming a foreman one'));
+} else {
+  let payload;
+  try {
+    input = await json(process.stdin);
+    policy = JSON.parse(process.env.FOREMAN_AGY_GUARD);
+    // 先准备好发给检查进程的内容：序列化出错时还没有子进程要收拾。
+    payload = JSON.stringify({ input: { toolCall: input.toolCall }, policy });
+  } catch (e) { finish(deny(e.message)); }
+  if (payload !== undefined) try {
+    // 检查进程不能持有 agy 的管道，否则即使主进程已退出，agy 也可能一直等不到 EOF。
+    checker = spawn(process.execPath, [process.argv[1], '--check'], { stdio: 'pipe', windowsHide: true });
+    let output = '';
+    checker.stdout.setEncoding('utf8').on('data', (chunk) => { output += chunk; });
+    checker.stderr.resume();
+    checker.stdin.on('error', () => { /* 提前退出时由 close 统一判断 */ });
+    checker.stdin.end(payload);
+    const [code] = await once(checker, 'close');
+    if (code !== 0) throw new Error('the guard check failed');
+    const result = JSON.parse(output);
+    finish(['allow', 'deny'].includes(result?.decision) ? result : deny('invalid guard decision'));
+  } catch (e) {
+    // 检查进程可能还在等输入或卡住，结束它，不让它拖住退出。
+    finish(deny(e.message));
+    checker?.kill('SIGKILL');
+    setTimeout(() => process.exit(0), Math.max(0, 9500 - (Date.now() - started))).unref();
+  }
+}

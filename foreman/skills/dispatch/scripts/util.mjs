@@ -215,14 +215,16 @@ export const profile = (stage, started) => process.stderr.write(`foreman-profile
 
 function processStartTimes(pids, { timeoutMs = 15000 } = {}) {
   const times = new Map(pids.filter((pid) => Number.isInteger(pid) && pid > 0).map((pid) => [pid, null]));
-  if (!times.size) return times;
-  const ids = [...times.keys()].join(',');
+  // macOS 的进程号最大 99999，ps 遇到更大的会报错、整批都不输出，所以不拿去查。
+  const ids = [...times.keys()].filter((pid) => process.platform !== 'darwin' || pid <= 99999).join(',');
+  if (!ids) return times;
   const powershell = path.join(process.env.SystemRoot || 'C:/Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   try {
     // 缺失进程会使 PowerShell 以 1 退出，显式成功以保留同批其余进程的结果。
+    // 直接用 .NET 查：Get-Process 要先加载模块，装了很多模块、又没有缓存的机器上会超过十几秒。
     const began = PROFILE ? performance.now() : 0;
     const r = process.platform === 'win32'
-      ? spawnSync(fs.existsSync(powershell) ? powershell : 'powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `Get-Process -Id ${ids} -ErrorAction SilentlyContinue | ForEach-Object { try { [Console]::WriteLine(('{0} {1}' -f $_.Id, $_.StartTime.ToUniversalTime().ToString('o'))) } catch {} }; exit 0`], { encoding: 'utf8', windowsHide: true, timeout: timeoutMs })
+      ? spawnSync(fs.existsSync(powershell) ? powershell : 'powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `foreach ($id in ${ids}) { try { [Console]::WriteLine(('{0} {1}' -f $id, [Diagnostics.Process]::GetProcessById($id).StartTime.ToUniversalTime().ToString('o'))) } catch {} }; exit 0`], { encoding: 'utf8', windowsHide: true, timeout: timeoutMs })
       : spawnSync('ps', ['-o', 'pid=,lstart=', '-p', ids], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' }, timeout: timeoutMs });
     if (PROFILE) profile('process-query', began);
     if (r.error || r.signal) return times;
@@ -253,7 +255,7 @@ function killTreeIfSame(pid, latestStart) {
       const powershell = path.join(process.env.SystemRoot || 'C:/Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
       const command = `$ErrorActionPreference = 'Stop'; $p = $null
 try {
-  $p = Get-Process -Id ${pid} -ErrorAction Stop
+  $p = [Diagnostics.Process]::GetProcessById(${pid})
   $handle = $p.Handle
   if ($null -eq $handle -or $handle -eq [IntPtr]::Zero) { exit 1 }
   $started = [DateTimeOffset]::new($p.StartTime.ToUniversalTime())

@@ -47,7 +47,7 @@ test('Git 属性标出生成文件，过滤补丁但保留完整补丁和原指�
   h.initGit();
   const generated = ['foreman/skills/dispatch/scripts/board/index.html', 'set.txt', '中文 generated.txt'];
   const ordinary = ['foreman/skills/dispatch/scripts/language.mjs', 'foreman/hooks/session-reminder.mjs', 'foreman/locales/en/dispatch.md',
-    'foreman/locales/zh-CN/dispatch.md', 'index.html', 'false.txt'];
+    'foreman/locales/zh-Hans/dispatch.md', 'index.html', 'false.txt'];
   for (const file of [...generated, ...ordinary]) h.write(file, `contents of ${file}\n`);
   const scope = await compute(h), material = reviewPatchText(scope, { budget: MAX_REVIEW_CHARS, readsFiles: true });
   assert.deepEqual(scope.files.filter((_, i) => scope.parts[i].generated).map((f) => f.path).sort(), generated.sort());

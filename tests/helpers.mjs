@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as pause } from 'node:timers/promises';
 import { discussion, review } from './fixtures/reports.mjs';
@@ -10,6 +11,10 @@ export { MESSAGES } from '../foreman/skills/dispatch/scripts/messages.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const BRIDGE = path.join(ROOT, 'foreman/skills/dispatch/scripts/cli.mjs');
+// 临时目录一律用真实路径：macOS 的 /var 是 /private/var 的链接，Windows 上可能是 8.3 短名，而子进程报出的当前目录是真实路径。
+// 经别名访问的行为由专门的用例自己建链接来测。
+const TMP = fs.realpathSync.native(os.tmpdir());
+for (const key of process.platform === 'win32' ? ['TEMP', 'TMP'] : ['TMPDIR']) process.env[key] = TMP;
 // 起看板服务的测试不读这台机器上真实的桌面版对话列表（APPDATA、LOCALAPPDATA 下的 claude-code-sessions）：
 // 有桌面版数据时星图只列桌面版里的对话，测试造的对话就都不见了
 const NO_DESKTOP = fs.mkdtempSync(path.join(os.tmpdir(), 'foreman-no-desktop-'));
@@ -33,7 +38,10 @@ export function write(file, value) {
   return file;
 }
 
-export async function poll(check, description, timeout = 12000) {
+// GitHub 的机器比开发机慢好几倍，默认的等待上限放宽到三倍；只影响卡住时多久才报失败，用例自己写的时限不变。
+const PATIENCE = process.env.CI ? 3 : 1;
+
+export async function poll(check, description, timeout = 12000 * PATIENCE) {
   const deadline = Date.now() + timeout;
   do {
     const value = await check();
@@ -41,6 +49,13 @@ export async function poll(check, description, timeout = 12000) {
     await pause(25);
   } while (Date.now() < deadline);
   assert.fail(`等待超时：${description}`);
+}
+
+// 等子进程启动后再多等一会儿：用例接着记下的开始时间要晚于进程真正的启动时间，而系统时钟有粒度，虚拟机还会校时，
+// 不等的话偶尔会早几毫秒，被产品判成进程号已经换了主人。
+export async function spawned(child) {
+  await once(child, 'spawn');
+  await pause(100);
 }
 
 export async function stopBoard(h) {
@@ -113,7 +128,7 @@ export function sandbox(t, { config = true } = {}) {
     child.stderr.setEncoding('utf8').on('data', (s) => { stderr += s; });
     child.stdin.on('error', () => {});
     let expired = false;
-    const timer = setTimeout(() => { expired = true; stop(child); }, options.timeout || 20000);
+    const timer = setTimeout(() => { expired = true; stop(child); }, options.timeout || 20000 * PATIENCE);
     const done = new Promise((resolve, reject) => {
       child.once('error', reject);
       child.once('close', (code, signal) => {

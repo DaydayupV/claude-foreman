@@ -91,7 +91,7 @@ First list the full assignment in the message: seat number, model (tier), role, 
   Start the role discussion with this assignment? (topic: a monthly cap on bills)
   ⓪ Claude Code · opus-5.5 (mid) → Fit with the billing rules already set ← the discount and refund order the user chose earlier
   ① gemini-4-neon (strong) → Calculating the cap (core) ← whether the cap applies before or after discounts and tax
-  ② gpt-6.2-astra (strong) → Bills across months and refunds (core) ← a refund after the cap is hit, and next month's bill
+  ② gpt-6.3-astra (strong) → Bills across months and refunds (core) ← a refund after the cap is hit, and next month's bill
   ③ deepseek-v4.1-flash (weak, breadth seat, round 1 by default) → Calculating the cap (core, second seat)
   ④ mimo-v2.6-pro (weak) → No role, answers independently
   Not in this discussion: glm-5.3-flash (weak, no seats left)

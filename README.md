@@ -190,7 +190,7 @@ See [User guide · How it works](docs/guide.md#how-it-works) for the full schedu
 | [Codex CLI](https://github.com/openai/codex) | ✅ read-only | ✅ sandboxed | **Recommended**; handles every task type and is the only agent for image generation |
 | [opencode](https://github.com/anomalyco/opencode) 2.x | ✅ read-only | ✅ `edit` / `shell` | Reaches models from many providers (including OpenCode Go) |
 | [pi](https://github.com/earendil-works/pi) | ✅ read-only | ✅ `edit` / `shell` | Reaches models from many providers, with a project-scoped file guard |
-| [Agy CLI](https://github.com/google-antigravity/antigravity-cli) (Google Antigravity) | ✅ read-only | ✅ `edit` / `shell` | Controlled via a global hook guard; verified on Windows 11 |
+| [Agy CLI](https://github.com/google-antigravity/antigravity-cli) (Google Antigravity) | ✅ read-only | ✅ `edit` / `shell` | Controlled by a guard hook that loads only in foreman's runs; needs agy 1.5.30+; verified on Windows 11 |
 | [CodeBuddy CLI](https://cnb.cool/codebuddy/codebuddy-code) | ✅ read-only | ✅ `edit` / `shell` | Controlled via an injected guard hook; verified on Windows 11 with Git for Windows |
 | OpenAI-compatible API | ✅ | — | DeepSeek, Kimi, GLM, Qwen, MiMo, and more (Claude Code attaches relevant files) |
 

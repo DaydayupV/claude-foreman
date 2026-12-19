@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { sandbox, taskArgs, output, failed, poll, seedRun, expected, json, read, ROOT, MESSAGES } from './helpers.mjs';
+import { sandbox, taskArgs, output, failed, poll, seedRun, expected, json, read, ROOT, MESSAGES, spawned } from './helpers.mjs';
 import { command } from './fixtures/reports.mjs';
 import { watchRecords, watchText } from './fixtures/watch.mjs';
 const M = MESSAGES.zh;
@@ -48,7 +48,7 @@ test('status 对正在运行的任务给出当前命令和活动时间', async (
 
 test('status 将复用进程号的旧 running 显示为 interrupted，当前 runner 仍为 running', async (t) => {
   const h = sandbox(t), sleeper = h.start('-e', ['setInterval(() => {}, 1000)']);
-  await new Promise((resolve) => sleeper.child.once('spawn', resolve));
+  await spawned(sleeper.child);
   const meta = { status: 'running', pid: sleeper.child.pid, ended_at: undefined };
   const dir = seedRun(h, 'reused-status', { ...meta, started_at: new Date(Date.now() - 3600000).toISOString() });
   seedRun(h, 'current-status', { ...meta, started_at: new Date().toISOString() });
@@ -64,7 +64,7 @@ test('status 将复用进程号的旧 running 显示为 interrupted，当前 run
 
 test('watch 单任务和组视图将复用进程号的旧 running 视为中断并退出', async (t) => {
   const h = sandbox(t), sleeper = h.start('-e', ['setInterval(() => {}, 1000)']);
-  await new Promise((resolve) => sleeper.child.once('spawn', resolve));
+  await spawned(sleeper.child);
   seedRun(h, 'reused-watch', { status: 'running', pid: sleeper.child.pid, group: 'reused-watch-group',
     started_at: new Date(Date.now() - 3600000).toISOString(), ended_at: undefined });
   for (const extra of [[], ['--verbose']]) {

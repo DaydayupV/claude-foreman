@@ -10,7 +10,7 @@ import { MESSAGES } from '../foreman/skills/dispatch/scripts/messages.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const SKILLS = ['config', 'discuss', 'dispatch', 'review', 'run', 'setup', 'status', 'watch'];
-const LOCALES = ['en', 'zh-CN'];
+const LOCALES = ['en', 'zh-Hans'];
 const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
 const exists = (file) => fs.existsSync(path.join(ROOT, file));
 const markdown = (file) => read(file).replace(/^\uFEFF/, '').replaceAll('\r\n', '\n');
@@ -50,7 +50,7 @@ function checkLocales(problems) {
     if (missing.length) problems.push(`${file} 缺少 ${missing.join('、')} 版本`);
     else if (file.endsWith('.md')) {
       const counts = LOCALES.map((locale) => titleCount(markdown(`foreman/locales/${locale}/${file}`)));
-      if (counts[0] !== counts[1]) problems.push(`${file} 的 Markdown 标题数不一致（en: ${counts[0]}，zh-CN: ${counts[1]}）`);
+      if (counts[0] !== counts[1]) problems.push(`${file} 的 Markdown 标题数不一致（en: ${counts[0]}，zh-Hans: ${counts[1]}）`);
     }
   }
   for (const skill of SKILLS) {
@@ -131,8 +131,8 @@ const LEGACY_ALLOWED = new Set([
   '.claude-plugin/marketplace.json', 'tools/check-package.mjs', 'foreman/hooks/session-reminder.mjs',
   'foreman/skills/dispatch/scripts/command-migration.mjs', 'foreman/skills/dispatch/scripts/messages.mjs',
   // setup 正文和 cli 参考要写迁移步骤和 rename-commands 的说明
-  'foreman/locales/en/setup.md', 'foreman/locales/zh-CN/setup.md',
-  'foreman/locales/en/references/cli.md', 'foreman/locales/zh-CN/references/cli.md',
+  'foreman/locales/en/setup.md', 'foreman/locales/zh-Hans/setup.md',
+  'foreman/locales/en/references/cli.md', 'foreman/locales/zh-Hans/references/cli.md',
   // 设计文档记的是当时的做法，不改写历史
   'docs/agy-adapter-design.md', 'docs/foreman-design.md', 'docs/foreman-seat-scenes-design.md',
 ]);

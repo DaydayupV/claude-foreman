@@ -1,6 +1,6 @@
 # agy（Antigravity CLI）协作方接入设计
 
-新增协作方类型 `type: "agy cli"`，让 Google Antigravity CLI（命令名 `agy`）和 Codex、opencode、pi 一样参加讨论、审查和执行。整体沿用 pi 的做法：限定工具和目录，把 JSON 事件翻译成 Codex 的事件形状，复用现有的时间线、状态、看板和报告。和 pi 的根本区别是守卫的位置：agy 不能按次加载扩展，只能靠它的全局 PreToolUse 钩子（方案 A）。
+新增协作方类型 `type: "agy cli"`，让 Google Antigravity CLI（命令名 `agy`）和 Codex、opencode、pi 一样参加讨论、审查和执行。整体沿用 pi 的做法：限定工具和目录，把 JSON 事件翻译成 Codex 的事件形状，复用现有的时间线、状态、看板和报告。和 pi 的根本区别是守卫的位置：agy 不能按次加载扩展，只能靠它的全局 PreToolUse 钩子（方案 A）。2026-12-14 起守卫改放 foreman 自己的目录、经 `--add-dir` 加载，全局条目不再使用，见第 13 节；第 3 节里关于全局条目、`ask`、启动标记和"失败即拒绝"的部分以第 13 节为准。
 
 本文依据 2026-10-28 在 Windows 11 上对 agy 1.4.7 的实测（第 1 节），以及同一天的第 0 期验证（第 9 节，期间 agy 自动升级到 1.4.8）。第 9 节末尾记了同一天 3 级设计审查的结论和新增的待验证事项，第 11 节记录用户 2026-10-28 拍板的取舍。
 
@@ -396,3 +396,31 @@ stream-json 输入下，模型名无效时退出码是 1（不是 3），`result
 - **浏览器子 agent**：类型名是 `browser`，`invoke_subagent {"Prompt":"…","Role":"…","TypeName":"browser"}`；写成 `browser_subagent` 时报 "not found or not allowed to be invoked"。子 agent 的动作经过同一个钩子、带同一份策略：`mcp_chrome_devtools_list_pages`、`mcp_chrome_devtools_new_page`、`mcp_chrome_devtools_navigate_page`，以及指向 `chrome_devtools` 的 `call_mcp_tool`、`list_resources`；它用 `send_message {"Message":"…"}` 把结果报回主 agent，主 agent 等它时用 `schedule`、`manage_subagents`。
 - **操作的是用户自己的 Chrome**：内置的 Chrome DevTools MCP 读 `%LOCALAPPDATA%\Google\Chrome\User Data\DevToolsActivePort` 接上正在运行的 Chrome；本机没开远程调试，报 "Could not find DevToolsActivePort"，连不上。
 - **模型会去调别的 MCP 服务器**：全局 `mcp_config.json` 里配的服务器它也看得到（本机有一个），会用 `call_mcp_tool`、`list_resources` 去调；守卫只放行内置的 chrome_devtools 和 web 两个服务。
+
+## 13. 守卫改为专用文件夹（2026-12-14，Windows 11，agy 1.5.30）
+
+### 起因
+- 用户装了 Antigravity 桌面版。它和 CLI 共用 `~/.gemini/config/hooks.json`，守卫在桌面版会话里返回 `ask`，每次调用 `update_focus` 都弹"Allow running update_focus?"。第 9 节第 10 项当时没条件验证，这次坐实了。
+- agy 1.5.27 的更新日志："PreToolUse hooks returning ask, force_ask, deny_unless_prior_grant, or deny being silently allowed on tools without static permission resources" 被修掉，现在交互会话弹一次性确认、无头运行直接拒绝。所以 `ask` 不再是"不表态"：桌面版会弹窗，用户自己的 `agy -p` 里这类工具会被拒。
+- agy 1.5.25 的更新日志：用户和工作区的 PreToolUse 钩子出错（程序缺失、超时、非法 JSON、不认识的 decision）改为放行，只有退出码 0 加 `{"decision":"deny"}` 才拦得住。第 1 节、第 3.1 节"失败即拒绝"的前提不再成立。
+
+### 实测（探测脚本在用户本机跑）
+- `--settings` 不认 `hooks`（unknown setting）；写进 `~/.gemini/antigravity-cli/settings.json` 的钩子不加载。
+- 无头、不带跳过权限：钩子返回 allow、`{}`、不输出都盖不过会话 ask 规则；allow 也盖不过内置的 .env 保护和会话 deny 规则。
+- 某个文件夹里的 `.agents/hooks.json`，启动时 `--add-dir` 这个文件夹就会加载（`/hooks` 列出它和它的 source），带跳过权限时它的 deny 拦得住写入。续接时不带 `--add-dir` 也照样加载；在别的目录新开会话不加载，`~/.gemini/config/projects` 不变。子 agent 里的工具调用也经过它。
+- strict（`--settings {"toolPermission":"strict"}`）下钩子返回 `auto_approve` 也批准不了写入，所以"strict + auto_approve 让钩子失效时退回拒绝"行不通。
+- 钩子超时时 `--log-file` 里有一行 `pre-tool hook "jsonhook__<条目名>_PreToolUse_0_0" failed: ... command timed out after Ns`。
+- 带跳过权限时，会话 `deny: ["command(*)"]`、`deny: ["write_file(*)"]` 照样生效，被拒之后这一轮继续；按路径写的 `write_file(C:/…/**)` 没拦住。
+- 钩子输入的 (conversationId, stepIdx) 和 stream-json 的 (conversation_id, step_index) 对得上，stream-json 里没有 toolCall.id。
+
+### 现在的做法
+- 守卫装在 `<foreman 状态目录>/agy-guard/.agents/`：`hooks.json`（一个 `foreman-guard` 条目，内容同原来）、启动器和守卫脚本。所有带 `-p` 的 agy 进程（运行、续接、报告修复、check 试跑、沙箱探针、/hooks 等查询）都追加 `--add-dir <agy-guard>`；它不进 `policy.add_dirs`、`meta.add_dir`，续接不会把它当成用户的附加目录继承。
+- 迁移：全局 `hooks.json` 里还有旧的 `foreman-guard` 条目时，派出前的检查或 `agy-guard install` 备份后移除它和三个旧文件（视为用户以前同意过）；已有专用目录时只清全局，不改用户在专用条目上的 `enabled`。
+- 专用守卫没有策略时一律拒绝，理由里提示新开会话；不再读启动标记，没有策略时也不写记录。启动标记照旧写，只给安装、卸载时判断有没有运行中的任务。
+- 失效处理：守卫在子进程里做检查（试过工作线程：线程卡在同步文件调用里时，进程调了 process.exit 也退不出去），主进程 8 秒（条目 timeout 是 10 秒）内没结果就拒绝、结束子进程；拒绝先回答再写记录，记录写不动时最晚 9.5 秒退出，放行仍然要先写成记录；回答之后退出码固定为 0，免得启动器再补一行；启动器在 node 或脚本缺失、node 非零退出时输出 deny 并以 0 退出；运行结束时，日志里有守卫钩子出错的行，或者用了工具却没有决定记录，都算守卫故障，这一轮判失败，沙箱探针遇到也直接中止、不写缓存。沙箱探针多测一项"往守卫目录写"（守卫目录是 --add-dir 加进来的工作区，沙箱可能把它挂成可写）。剩余风险：启动器自己起不来、被杀或整体超过 10 秒时，那一次工具调用会执行，只能事后发现（用户 2026-12-14 接受，按档位逐步恢复）。
+- 不认识的参数：名字（任意层级）匹配 `path|file|dir|folder|cwd|url|uri|command|sandbox|bypass` 的拒绝，其余放行。原来"一律拒绝"在记录里误拦了 50 多次（主要是 `edit_file` 的 `Edits`），比真正越界的次数还多。
+- 版本下限 1.5.30（上面几条只在它上面实测过），用 `agy --version` 判断，读不出也不派。
+
+### 没做的
+- 按会话和步骤号逐条对账、运行中当场结束进程、会话 deny 第二道闸、守卫文件夹的额外防改写、ACP/SDK/"agy 只出文本"：用户 2026-12-14 选了精简版，等日志里真出现守卫失效再加。
+

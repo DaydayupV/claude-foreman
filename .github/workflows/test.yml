@@ -1,0 +1,47 @@
+name: Tests
+
+on:
+  push:
+    branches: [main, 'ci/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: Package check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm run check
+
+  test:
+    name: ${{ matrix.os }} (${{ matrix.shard }})
+    runs-on: ${{ matrix.runner || format('{0}-latest', matrix.os) }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows, ubuntu]
+        shard: [1/3, 2/3, 3/3]
+        # A job that gets no runner within 15 minutes is cancelled, which kept happening with the scarce arm64 macOS runners,
+        # so macOS runs as a single job on an Intel runner; nothing here depends on the processor.
+        include:
+          - { os: macos, shard: 1/1, runner: macos-15-intel }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      # The tests start many processes with time limits; hosted runners have few cores, so run fewer files at once than npm test does.
+      - run: node --import ./tests/helpers.mjs --test --test-concurrency=3 --test-shard=${{ matrix.shard }} "tests/*.test.mjs"

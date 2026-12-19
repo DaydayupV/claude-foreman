@@ -8,7 +8,7 @@ disable-model-invocation: true
 The instructions for this command come in two languages. Read only the file for the user's foreman language, then follow it as this command's instructions:
 
 - English: `${CLAUDE_PLUGIN_ROOT}/locales/en/run.md`
-- 简体中文: `${CLAUDE_PLUGIN_ROOT}/locales/zh-CN/run.md`
+- 简体中文: `${CLAUDE_PLUGIN_ROOT}/locales/zh-Hans/run.md`
 
 The language is on the `foreman language:` line at the start of the session-start reminder. If that line isn't in context, or the language was changed in this session, run `node "${CLAUDE_PLUGIN_ROOT}/skills/dispatch/scripts/cli.mjs" language` to get it.
 

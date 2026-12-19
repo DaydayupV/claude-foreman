@@ -5,10 +5,10 @@ import path from 'node:path';
 import { ROOT, read } from './helpers.mjs';
 
 const PLUGIN = path.join(ROOT, 'foreman');
-const LOCALES = ['zh-CN', 'en'];
+const LOCALES = ['zh-Hans', 'en'];
 const SKILLS = ['config', 'discuss', 'dispatch', 'review', 'run', 'setup', 'status', 'watch'];
 // 核心每次触发都整份载入，按 token 估算定上限（中文约 0.87 token/字，英文约 0.33 token/字符），约 8k token
-const CORE_BUDGET = { 'zh-CN': 9000, en: 24000 };
+const CORE_BUDGET = { 'zh-Hans': 9000, en: 24000 };
 // 拆分前的节名，现在都已移到 references 里，不该再被引用
 const STALE = ['"附：调用方式"', '"附：配置"', '"返工与失败"', '"一、方案阶段', '"五、审查"', '"三、执行', '"四、验收', '"实时查看"一节', '"一格有多个候选时"',
   '"Appendix: ', '"Rework and failure"', '"1. Settling', '"5. Review"', '"3. Hands-on', '"4. Checking', '"When a cell has several candidates"'];

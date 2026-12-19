@@ -30,7 +30,7 @@ test('解析 31 个模型，识别 open、board_names 和名字的大小写及�
   const h = sandbox(t), catalog = JSON.parse(fs.readFileSync(h.catalog, 'utf8'));
   UNKNOWN.forEach((display, i) => { catalog.models[`unknown-${i}`] = { display }; });
   fs.writeFileSync(h.catalog, JSON.stringify(catalog));
-  fs.writeFileSync(h.input, fs.readFileSync(h.input, 'utf8').replace('DeepSeek V4.1 Flash 1017', '  dEePsEeK   V4.1 Flash 1017  ').replace('Step 5 (Preview)', 'sTEP  5 (Preview)'));
+  fs.writeFileSync(h.input, fs.readFileSync(h.input, 'utf8').replace('DeepSeek V4.1 Flash 1214', '  dEePsEeK   V4.1 Flash 1214  ').replace('Step 5 (Preview)', 'sTEP  5 (Preview)'));
   const r = h.run(); assert.equal(r.status, 0, r.stderr);
   const data = h.read(), models = Object.values(data.models);
   assert.equal(models.length, 31);

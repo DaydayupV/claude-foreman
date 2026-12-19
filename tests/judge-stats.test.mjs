@@ -2,9 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { once } from 'node:events';
 import { pathToFileURL } from 'node:url';
-import { sandbox, seedRun, write, json, output, failed, poll, MESSAGES, BRIDGE, CODEX } from './helpers.mjs';
+import { sandbox, seedRun, write, json, output, failed, poll, MESSAGES, BRIDGE, CODEX, spawned } from './helpers.mjs';
 
 const M = MESSAGES.zh;
 const review = { module: 'review', mode: 'review', kind: 'review' };
@@ -91,7 +90,7 @@ test('judge --same 合并同编号多条链接、去重、整体替换并保留�
 
 test('judge --same 拒绝运行中同伴且不写文件，运行中任务也不能 clear', async (t) => {
   const h = sandbox(t), peer = h.start('-e', ['setInterval(()=>{},1000)']);
-  await once(peer.child, 'spawn');
+  await spawned(peer.child);
   const dir = seedRun(h, 'review-a', { ...review, plan: 'plan-a', seat: 1 }, report('F1'));
   const other = seedRun(h, 'review-b', { ...review, plan: 'plan-a', seat: 2, status: 'running', pid: peer.child.pid,
     started_at: new Date().toISOString(), ended_at: undefined });

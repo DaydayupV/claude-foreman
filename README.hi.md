@@ -190,7 +190,7 @@ flowchart LR
 | [Codex CLI](https://github.com/openai/codex) | ✅ केवल पढ़ना | ✅ सैंडबॉक्स सहित | **सुझाया गया**; हर प्रकार का काम कर सकता है और इमेज बनाने वाला एकमात्र एजेंट |
 | [opencode](https://github.com/anomalyco/opencode) 2.x | ✅ केवल पढ़ना | ✅ `edit` / `shell` | कई कंपनियों के मॉडलों तक पहुँच (OpenCode Go सहित) |
 | [pi](https://github.com/earendil-works/pi) | ✅ केवल पढ़ना | ✅ `edit` / `shell` | कई कंपनियों के मॉडलों तक पहुँच, प्रोजेक्ट-स्तरीय फ़ाइल गार्ड के साथ |
-| [Agy CLI](https://github.com/google-antigravity/antigravity-cli) (Google Antigravity) | ✅ केवल पढ़ना | ✅ `edit` / `shell` | ग्लोबल हुक गार्ड द्वारा नियंत्रित; Windows 11 पर जाँचा गया |
+| [Agy CLI](https://github.com/google-antigravity/antigravity-cli) (Google Antigravity) | ✅ केवल पढ़ना | ✅ `edit` / `shell` | केवल foreman के रन में लोड होने वाले हुक गार्ड द्वारा नियंत्रित; agy 1.5.30+ ज़रूरी; Windows 11 पर जाँचा गया |
 | [CodeBuddy CLI](https://cnb.cool/codebuddy/codebuddy-code) | ✅ केवल पढ़ना | ✅ `edit` / `shell` | इंजेक्टेड गार्ड हुक के साथ; Windows 11 और Git for Windows पर जाँचा गया |
 | OpenAI-संगत API | ✅ | — | DeepSeek, Kimi, GLM, Qwen, MiMo आदि (Claude Code ज़रूरी फ़ाइलें साथ भेजता है) |
 

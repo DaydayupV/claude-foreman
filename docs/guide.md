@@ -110,7 +110,7 @@ It then writes the config, creates or fills in your [model notes](#model-notes),
 foreman is one plugin in two languages, English and Chinese (简体中文). The commands are the same in both (`/foreman:setup`, `/foreman:run` and so on); the language decides what foreman's instructions, messages, session reminders and web board are written in. The labels in the terminal live view and `status` are English in both.
 
 - The first `/foreman:setup` asks which language to use. Change it any time with `/foreman:setup English`, `/foreman:setup 中文` or `/foreman:setup follow the system`.
-- The choice is `language` at the top of your user config: `"en"`, `"zh-CN"` or `"auto"` (follow the system). It applies to every project; a project config can't change it.
+- The choice is `language` at the top of your user config: `"en"`, `"zh-Hans"` or `"auto"` (follow the system). It applies to every project; a project config can't change it.
 - Until you choose, foreman goes by what it can tell: after an upgrade from 1.x, the language your model notes were created in; otherwise your system's language (on Windows, the regional format); English if neither tells. A short notice at the start of each session says so until you choose.
 - The `FOREMAN_LANG` environment variable overrides the setting, which is handy for testing.
 
@@ -320,7 +320,7 @@ Replaying a finished conversation for debugging is described under `board` in [r
 | `codex cli` | The Codex CLI | Hands-on work, discussions, reviews, images | Yes | Codex's own sandbox | Your Codex plan or OpenAI API |
 | `opencode cli` | opencode, with any model it can reach | Discussions and reviews; hands-on work once you allow it | Yes | Only the tools the task needs, plus write rules; no OS sandbox | Providers you've signed in to in opencode, or an OpenCode Go subscription |
 | `pi cli` | pi, with any model it can reach | Same as opencode | Yes | Only the tools the task needs, plus a guard that keeps file access in the project; no OS sandbox | Providers you've signed in to in pi |
-| `agy cli` | Agy CLI (Google Antigravity CLI) | Discussions and reviews; hands-on work once you allow it | Yes | A guard in agy's global hooks checks every tool call | The Google account you signed in to in agy |
+| `agy cli` | Agy CLI (Google Antigravity CLI) | Discussions and reviews; hands-on work once you allow it | Yes | A guard that loads only in agy runs foreman starts checks every tool call | The Google account you signed in to in agy |
 | `codebuddy cli` | CodeBuddy CLI (Tencent Cloud) | Discussions and reviews; hands-on work once you allow it | Yes | A guard hook keeps reads and writes in the project | The Tencent Cloud account you signed in to in CodeBuddy |
 | `api` | Any model with an OpenAI-compatible API | Discussions and reviews | No; Claude Code attaches the relevant files | Not applicable | The provider's API balance |
 
@@ -381,14 +381,14 @@ Install the [CodeBuddy CLI](https://cnb.cool/codebuddy/codebuddy-code) with `npm
 
 [Agy CLI](https://github.com/google-antigravity/antigravity-cli) (Google Antigravity CLI, command `agy`) can join discussions and reviews, and do hands-on work once you allow it. Verified on Windows 11 so far.
 
-1. **Install the guard.** agy can't load a plugin per call, so foreman controls its tools through a guard in agy's global hooks. When `/foreman:setup` adds agy, it asks for your consent first, then installs the guard under `~/.gemini/config/` (backing up your existing `hooks.json`). After a plugin update, the guard updates itself the next time agy is used; there's nothing to reinstall.
+1. **Install the guard.** agy can't load a plugin per call, so foreman controls its tools through a guard hook. When `/foreman:setup` adds agy, it asks for your consent first, then installs the guard in foreman's own folder (`~/.claude/foreman/agy-guard/`) and adds it with `--add-dir` every time it starts agy. Earlier versions put the guard in agy's global `~/.gemini/config/hooks.json`; the next time agy is used, it's backed up and moved out of there. After a plugin update, the guard updates itself too; there's nothing to reinstall. agy 1.5.30 or later is required.
 2. **Add the models.** Run `agy models` to see what you can use. agy puts the effort at the end of the model ID (`gemini-3.8-flash-high`); in foreman you write the model and the effort separately, `{ "type": "agy cli", "model": "gemini-3.8-flash" }` with `"effort": "high"` in the cell.
 
-- **Your own agy use**: when foreman isn't running agy, the guard lets agy behave exactly as before (it adds about 0.1 s per tool call). While foreman runs agy in a folder, your own agy in that same folder has its tool calls paused, with a message saying why and until when.
+- **Your own agy use**: unaffected. Your own agy CLI and the Antigravity desktop app don't load the guard. The one exception: if you resume an agy conversation foreman created, it loads there and blocks the tool calls; start a new conversation instead.
 - **Discussions and reviews** can only read files, inside the project and folders you add with `--add-dir`. Where agy's sandbox passes the plugin's test, agy also gets a shell for read-only commands; on Windows it doesn't for now, because agy's sandbox there can read folders outside your user folder.
 - **Web and browser**: in discussions and hands-on work, agy can search the web. Its browser subagent is allowed too: it drives your own Chrome through Chrome's remote debugging, so it acts with your sign-ins, and it only connects once you turn on remote debugging at `chrome://inspect/#remote-debugging`. It can read your open tabs and act on websites, local services and intranet systems as you. None of this is allowed in reviews.
-- **When agy isn't used**: if the project has its own agy hooks, MCP or plugin config, or your global `hooks.json` has other hooks, foreman can't vouch for them, so it doesn't use agy that time and names the file that stopped it.
-- **Uninstalling the guard**: ask Claude Code to run `agy-guard uninstall`. If the plugin is already gone, delete the `foreman-guard` entry from `~/.gemini/config/hooks.json`, then delete `foreman-agy-guard.mjs`, `foreman-agy-guard.cmd` and `foreman-agy-guard.sh` in the same folder. Deleting the files but not the entry blocks every agy tool call.
+- **When agy isn't used**: if the project has its own agy hooks, MCP or plugin config, or your global `hooks.json` has enabled hooks, foreman can't vouch for them, so it doesn't use agy that time and names the file that stopped it.
+- **Uninstalling the guard**: ask Claude Code to run `agy-guard uninstall`. If the plugin is already gone, delete the `~/.claude/foreman/agy-guard/` folder. If you still have the older guard, also delete the `foreman-guard` entry from `~/.gemini/config/hooks.json` and `foreman-agy-guard.mjs`, `foreman-agy-guard.cmd` and `foreman-agy-guard.sh` in that folder.
 
 ### Letting agents change files
 
@@ -619,7 +619,7 @@ Preferences can change how things are done, but not the plugin's hard rules: req
 
 ### Model notes
 
-`~/.claude/foreman/models.md` is where you write what you've learned about each model. `/foreman:setup` creates it with a section for each model you use: a line with its LiveBench tier, strengths and weaknesses, then "Strengths" and "Weaknesses" lines. For the GPT Astra and Sol, Gemini 4 and Claude Opus families those lines start out with the plugin's own judgments, marked "plugin default" (GPT, for example, is strong at backend programming but codes defensively and writes stiff prose); for other models they're left for you. When Claude is the host, its section's strengths also carry the plugin's former fixed split of the work: UI and visual design sign-off and text people read. Change or delete any of it where your experience differs. Later setup runs only add sections for new models; they never change what you wrote.
+`~/.claude/foreman/models.md` is where you write what you've learned about each model. `/foreman:setup` creates it with a section for each model you use: a line with its LiveBench tier, strengths and weaknesses, then "Strengths" and "Weaknesses" lines. For the GPT Astra and Sol, Gemini 4, Claude Opus and Claude Fable families those lines start out with the plugin's own judgments, marked "plugin default" (GPT, for example, is strong at backend programming but codes defensively and writes stiff prose); for other models they're left for you. When the host is another Claude model, its section's strengths carry the plugin's former fixed split of the work: UI and visual design sign-off and text people read. Change or delete any of it where your experience differs. Later setup runs only add sections for new models; they never change what you wrote.
 
 ```markdown
 ## gpt-6-astra
@@ -635,8 +635,8 @@ Preferences can change how things are done, but not the plugin's hard rules: req
 ```
 
 - **Headings are model names**, without how the model is reached, so one section covers a model whichever tool runs it. A heading can be part of a name and leave the version out: `claude-opus` fits Opus 5.5 and 4.8, and `deepseek-flash` fits deepseek-v4.1-flash. Several models can share a section, separated by commas. When several sections fit one model, all are read, and the more specific one wins where they disagree.
-- **How Claude Code uses them**: when a cell has several candidates, it picks by strengths and weaknesses; it turns the chosen model's weaknesses into concrete reminders in the brief (such as "add fallbacks only where the brief asks" for a model that codes defensively); it looks hardest at those weak spots when checking the result; and it weighs review and discussion points with each model's habits in mind.
-- **They're input, not verdicts**: whether a point holds is still checked against the code and the evidence. Where your notes and the LiveBench tiers disagree, your notes win. When Claude Code sees a model make the same kind of mistake again and again, it suggests adding a line.
+- **How Claude Code uses them**: when a cell has several candidates, it picks by strengths and weaknesses; it turns the chosen model's weaknesses into concrete reminders in the brief (such as "add fallbacks only where the brief asks" for a model that codes defensively); it looks hardest at those weak spots when checking the result, and says in the report when it cut something because of one; and it weighs review and discussion points with each model's habits in mind.
+- **They're input, not verdicts**: whether a point holds is still checked against the code and the evidence, and a habit only affects how much of a point is taken up: a hardening suggestion whose risk is real is adopted in full. Where your notes and the LiveBench tiers disagree, your notes win. When Claude Code sees a model make the same kind of mistake again and again, it suggests adding a line.
 
 The matching rules are under "The model notes" in [references/config.md](../foreman/locales/en/references/config.md).
 
@@ -663,7 +663,7 @@ Every handoff is recorded in `~/.claude/foreman/runs/<run_id>/`: the brief, the 
 
 ## Platforms
 
-foreman is developed and tested mainly in the Claude desktop app on Windows (including the Microsoft Store version), and also tested in the CLI. The macOS and Linux code paths are written but not yet tested in practice; issue reports are welcome.
+foreman is developed and tested mainly in the Claude desktop app on Windows (including the Microsoft Store version), and also tested in the CLI. The automated tests run on Windows, macOS and Linux, but they use stand-ins for the agents. Real agents on macOS and Linux have had little testing, so issue reports are welcome.
 
 - **The desktop app's terminal panel** only accepts ASCII commands. If your run records folder has non-English characters in its path (a Chinese Windows user name, for example), `/foreman:setup` points it out; set `dispatch.runs_dir` to a plain-English path. The CLI isn't affected.
 - **Apps started from a desktop** (such as the macOS desktop app) may have a PATH without Homebrew, nvm and similar folders. foreman also looks in common places such as `/opt/homebrew/bin` and `/usr/local/bin`; if a command still can't be found, set `bin` on that agent. The hooks run `node`, so it must be on the PATH too.
@@ -676,6 +676,13 @@ foreman is developed and tested mainly in the Claude desktop app on Windows (inc
 - **If foreman is installed more than once** (for example from the marketplace and under "My Uploads"), upgrade every copy: an older version can't read config written by a newer one, such as Claude Code listed among `run` candidates or the newer pause points.
 - **Older configs keep working.** foreman rewrites older config layouts into the current one the first time it reads them, keeping every agent, effort and order, and backs up the original as `config.json.bak`. `/foreman:setup` also offers to tidy up what's left over, such as moving per-project settings into each project's own file.
 - **The agy guard** updates itself after an upgrade; there's nothing to reinstall.
+
+### Upgrading to 1.5
+
+- **agy users**: foreman now needs agy 1.5.30 or later. Check with `agy --version` and update agy first; until then foreman doesn't start it.
+- **The agy guard moved** out of agy's global `~/.gemini/config/hooks.json` into foreman's own folder, so the Antigravity desktop app and your own agy CLI no longer run it. foreman backs up that file and removes the old entry the next time it hands work to agy. To remove it right away, ask Claude Code to run `agy-guard install`, or `agy-guard uninstall` if you no longer use agy with foreman.
+- **Simplified Chinese is now called `zh-Hans`** instead of `zh-CN`, in the `language` setting and in folder names. A config that says `zh-CN` keeps working.
+- Your config, preference files, model notes and run records need no changes.
 
 ### Upgrading to 1.4
 
@@ -714,7 +721,7 @@ The old config and preferences files are kept; delete them yourself once everyth
 
 ## Development
 
-- Skill instructions come in two languages: each `foreman/skills/<skill>/SKILL.md` is a short English entry, and the instructions themselves are `foreman/locales/en/<skill>.md` and `foreman/locales/zh-CN/<skill>.md`, with `references/` next to them. Change both languages in the same change. `node tools/check-package.mjs` checks that the two sets have the same files, the message tables match, the web board page is up to date and the old package name is gone.
+- Skill instructions come in two languages: each `foreman/skills/<skill>/SKILL.md` is a short English entry, and the instructions themselves are `foreman/locales/en/<skill>.md` and `foreman/locales/zh-Hans/<skill>.md`, with `references/` next to them. Change both languages in the same change. `node tools/check-package.mjs` checks that the two sets have the same files, the message tables match, the web board page is up to date and the old package name is gone.
 - Tests: `npm test`, with nothing to install; see [tests/README.md](../tests/README.md).
 - Text shown to users and sent to agents lives in `messages.mjs`, in a Chinese and an English set; `scripts/language.mjs` works out which one applies. The three report schemas in `skills/dispatch/schemas/` are English only.
 - Model data: tiers in `scripts/model-tiers.json` (imported from LiveBench with `tools/import-livebench.mjs` before each release), identities and aliases in `scripts/models.json`, prices in `scripts/prices.json`.

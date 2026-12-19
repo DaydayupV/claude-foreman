@@ -801,7 +801,7 @@ test('拦截钩子：PATH 上的 cbc 是 CodeBuddy 的启动脚本时不再按�
   const hook = (command, dir) => h.hook('guard-direct-calls.mjs', { tool_input: { command } },
     { env: { PATH: [dir, process.env.PATH].join(path.delimiter) } });
   // npm 装的 cbc 是一个很小的文本启动脚本，里面写着 codebuddy-code 的入口。
-  const shim = path.join(h.home, 'npm-bin');
+  const shim = path.join(h.cwd, 'npm-bin');
   h.write('npm-bin/cbc', '#!/bin/sh\nexec node "$basedir/node_modules/@tencent-ai/codebuddy-code/bin/codebuddy" "$@"\n');
   assert.equal((await hook('cbc model.mps -solve', shim)).code, 2);
   assert.equal((await hook('cbc -import model.mps -solve', shim)).code, 2);

@@ -47,8 +47,9 @@ test('自带的档位表只收身份表里的模型，各接入方式里的模�
   }
   // Codex 写身份 ID，agy 把推理强度写在 ID 后缀里，opencode、pi、OpenRouter 带提供方前缀
   for (const [name, id] of [
-    ['gpt-6.2-astra', 'gpt-6.2-astra'], ['openai/gpt-6.2-sol', 'gpt-6.2-sol'],
+    ['gpt-6.3-astra', 'gpt-6.3-astra'], ['openai/gpt-6.2-sol', 'gpt-6.2-sol'],
     ['gemini-4-neon-xhigh', 'gemini-4-neon'], ['opencode-go/qwen4-max', 'qwen4-max'],
+    ['opencode-go/deepseek-v4.1-flash', 'deepseek-flash'], ['opencode-go/minimax-m4', 'minimax-m4'], ['z-ai/glm-5.4', 'glm-5.4'],
   ]) {
     assert.equal(modelIdentity(name), id, name);
     assert.equal(tierOf(name, { tiers }).rated, true, name);
@@ -57,7 +58,7 @@ test('自带的档位表只收身份表里的模型，各接入方式里的模�
 
 test('新模型在各接入方式里的写法都查得到官方价格，Qwen4-Max 的缓存读写按输入价算', () => {
   for (const [name, input, output] of [
-    ['gpt-6.2-astra', 8, 40], ['openai/gpt-6.2-sol', 2, 10], ['gemini-4-neon-xhigh', 3, 15], ['opencode-go/qwen4-max', 1.5, 4.5],
+    ['gpt-6.3-astra', 8, 40], ['gpt-6.2-astra', 8, 40], ['openai/gpt-6.2-sol', 2, 10], ['opencode-go/minimax-m4', 0.8, 3.1], ['z-ai/glm-5.4', 1.4, 4.4], ['gemini-4-neon-xhigh', 3, 15], ['opencode-go/qwen4-max', 1.5, 4.5],
   ]) {
     assert.equal(priceFor(name, { input: 1e6 }, prices), input, name);
     assert.equal(priceFor(name, { output: 1e6 }, prices), output, name);
@@ -71,6 +72,7 @@ test('模型身份统一前缀、Claude 版本和空白，Fable 与 Mythos 保�
   assert.equal(priceIdentity, modelIdentity);
   for (const [name, id] of [
     ['opencode-go/deepseek-v4.1-flash-1017', 'deepseek-flash'],
+    ['opencode-go/deepseek-v4.1-flash-1214', 'deepseek-flash'],
     ['claude-fable-5.1', 'claude-fable-5-1'],
     ['gemini-4-argon-contributor', 'gemini-4-argon'],
     ['provider/Claude\tFable  5.1', 'claude-fable-5-1'],

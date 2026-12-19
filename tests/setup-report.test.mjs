@@ -75,7 +75,7 @@ for (const lang of ['zh', 'en']) test(`总配置按顺序展示四种确认预�
       values.map((mode, j) => m.reportConfirmPoint(['start', 'adopt'][j], mode)))) : customLines;
     const lines = [prefix + labels[preset], ...moduleLines, m.reportConfirmRoles(roles), m.reportConfirmImage(image)];
     assert.deepEqual(md.split('\n\n').slice(0, 4), [m.reportConfigTitle,
-      m.reportLanguage(lang === 'zh' ? 'zh-CN' : 'en', m.languageSource('env', 'FOREMAN_LANG')),
+      m.reportLanguage(lang === 'zh' ? 'zh-Hans' : 'en', m.languageSource('env', 'FOREMAN_LANG')),
       [m.reportDispatchTitle, ...lines.map((line) => `- ${line}`)].join('\n'),
       m.reportProjectConfig(file, 'dispatch.timeout_min')]);
   }

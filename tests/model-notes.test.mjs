@@ -38,30 +38,40 @@ for (const lang of ['zh', 'en']) test(`生成 ${lang} 模型特长，标题只�
   assert.equal(read(h.userConfig), original);
 });
 
-for (const lang of ['zh', 'en']) test(`${lang} 默认版本按系列填上插件自带的判断，Opus 主持方合并原来的分工，没改过的默认行不算写过`, async (t) => {
+for (const lang of ['zh', 'en']) test(`${lang} 默认版本按系列填上插件自带的判断，当主持方时也一样，没改过的默认行（包括上一版的）不算写过`, async (t) => {
   const h = sandbox(t), c = baseConfig(), m = MESSAGES[lang].modelNotes;
   const file = path.join(path.dirname(h.userConfig), 'models.md');
   h.env.FOREMAN_LANG = lang;
   c.agents.codex.model = 'gpt-6.2-astra';
-  for (const [agent, model] of [['sol', 'gpt-6.2-sol'], ['neon', 'gemini-4-neon-xhigh'], ['opus', 'claude-opus-4-8'], ['flash', 'deepseek-flash']]) {
+  for (const [agent, model] of [['sol', 'gpt-6.2-sol'], ['neon', 'gemini-4-neon-xhigh'], ['opus', 'claude-opus-4-8'], ['fable', 'claude-fable-5-2'], ['luna', 'gpt-6-luna'], ['flash', 'deepseek-flash']]) {
     c.agents[agent] = { ...c.agents.codex, model };
   }
-  c.modules.default.run.complex = ['codex', 'sol', 'neon', 'opus', 'flash'].map((agent) => ({ agent }));
+  c.modules.default.run.complex = ['codex', 'sol', 'neon', 'opus', 'fable', 'luna', 'flash'].map((agent) => ({ agent }));
   h.config(c);
-  const ids = ['gpt-6.2-astra', 'gpt-6.2-sol', 'gemini-4-neon', 'claude-opus-4-8', 'deepseek-flash', 'claude-opus-5-5'];
+  const ids = ['gpt-6.2-astra', 'gpt-6.2-sol', 'gemini-4-neon', 'claude-opus-4-8', 'claude-fable-5-2', 'gpt-6-luna', 'deepseek-flash', 'claude-opus-5-5'];
   assert.deepEqual((await notes(h, '--write', '--host-model', 'claude-opus-5-5')).unwritten, ids);
   // 每节去掉标题和 LiveBench 那一行，只看擅长、短处两行
   const lines = () => Object.fromEntries(read(file).split(/^## /m).slice(1).map((block) => {
     const [heading, , ...rest] = block.trim().split('\n');
     return [heading, rest];
   }));
-  const [gpt, gemini, opus] = m.defaults, both = (d) => [m.defaultLine(m.strengths, d.strengths), m.defaultLine(m.weaknesses, d.weaknesses)];
+  const [gpt, gemini, opus, fable] = m.defaults, both = (d) => [m.defaultLine(m.strengths, d.strengths), m.defaultLine(m.weaknesses, d.weaknesses)];
   assert.deepEqual(lines(), {
     'gpt-6.2-astra': both(gpt), 'gpt-6.2-sol': both(gpt), 'gemini-4-neon': both(gemini),
     'claude-opus-4-8': [m.defaultLine(m.strengths, opus.strengths), m.weaknesses],
+    'claude-fable-5-2': [m.defaultLine(m.strengths, fable.strengths), m.weaknesses],
+    'gpt-6-luna': [m.strengths, m.weaknesses],
     'deepseek-flash': [m.strengths, m.weaknesses],
-    'claude-opus-5-5': [m.defaultLine(m.strengths, opus.host), m.weaknesses],
+    'claude-opus-5-5': [m.defaultLine(m.strengths, opus.strengths), m.weaknesses],
   });
+  // 上一版生成、没改过的文件升级后照样算没写过。
+  const current = read(file), [oldGpt, oldGemini, , oldHost] = m.formerDefaults, former = (label, text) => m.defaultLine(label, text, '2026-11');
+  write(file, ['gpt-6.2-astra', former(m.strengths, oldGpt.strengths), former(m.weaknesses, oldGpt.weaknesses),
+    'gemini-4-neon', former(m.strengths, oldGemini.strengths), former(m.weaknesses, oldGemini.weaknesses),
+    'claude-opus-5-5', former(m.strengths, oldHost.strengths)].map((line) => line.startsWith('- ') ? line : `## ${line}`).join('\n'));
+  const upgraded = await notes(h, '--host-model', 'claude-opus-5-5');
+  for (const id of ['gpt-6.2-astra', 'gemini-4-neon', 'claude-opus-5-5']) assert.ok(upgraded.unwritten.includes(id), id);
+  write(file, current);
   write(file, read(file).replace(both(gpt)[1], `${m.weaknesses} ${lang === 'zh' ? '实测不明显' : 'not seen here'}`));
   assert.deepEqual((await notes(h, '--host-model', 'claude-opus-5-5')).unwritten, ids.filter((id) => id !== 'gpt-6.2-astra'));
 });

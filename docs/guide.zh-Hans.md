@@ -110,7 +110,7 @@ foreman 主要在 Claude 桌面版的 Code 页里开发和测试，在那里每�
 foreman 是一个插件，有英文和中文（简体）两种语言。两种语言的命令一样（`/foreman:setup`、`/foreman:run` 等），语言决定 foreman 的说明、提示、会话开始的提醒和网页看板用哪种文字。终端实时查看和 `status` 里的标签两种语言都是英文。
 
 - 第一次运行 `/foreman:setup` 时会问你用哪种语言。以后随时可以用 `/foreman:setup English`、`/foreman:setup 中文` 或 `/foreman:setup 跟随系统` 改。
-- 选择写在用户配置顶层的 `language`：`"en"`、`"zh-CN"` 或 `"auto"`（跟随系统）。对所有项目都生效，项目配置改不了它。
+- 选择写在用户配置顶层的 `language`：`"en"`、`"zh-Hans"` 或 `"auto"`（跟随系统）。对所有项目都生效，项目配置改不了它。
 - 还没选的时候，foreman 按能看出来的依据定：从 1.x 升级上来的，看模型特长文档当初是用哪种语言生成的；否则看系统语言（Windows 上看区域格式）；都看不出来就用英文。没选之前，每次会话开始会有一句简短提示。
 - 环境变量 `FOREMAN_LANG` 会盖过这个设置，测试时方便用。
 
@@ -270,7 +270,7 @@ flowchart TD
 - 默认 Claude Code 把"模型 → 角色"的分配写在回复里，注明每个角色对应议题的哪一点，然后开始；把 `dispatch.confirm.roles` 设成 `"ask"`，就会先弹窗请你确认。
 - 角色只决定一个模型重点看什么，结论照样按证据来，几个角色意见一致也不算多了证据。
 
-自定义角色写在[偏好文件](#偏好文件)里；完整的角色表在 [references/roles.md](../foreman/locales/zh-CN/references/roles.md)。
+自定义角色写在[偏好文件](#偏好文件)里；完整的角色表在 [references/roles.md](../foreman/locales/zh-Hans/references/roles.md)。
 
 ### 出图
 
@@ -281,7 +281,7 @@ flowchart TD
 - **交付前检查**：Claude Code 看对照拼图、自己截图，动画还会完整播放一遍，检查有没有闪烁。
 - **做不了的**：像素画、精确像素尺寸、大约 157 万像素以上的大图，以及大幅转身或换视角。
 
-`dispatch.confirm.image` 设成 `"auto"` 时，Claude Code 按你的要求选路线（没说就用推荐的那条），在回复里写明后直接开始。完整流程见 [references/image.md](../foreman/locales/zh-CN/references/image.md)，`assets` 命令见 [references/assets-cli.md](../foreman/locales/zh-CN/references/assets-cli.md)。
+`dispatch.confirm.image` 设成 `"auto"` 时，Claude Code 按你的要求选路线（没说就用推荐的那条），在回复里写明后直接开始。完整流程见 [references/image.md](../foreman/locales/zh-Hans/references/image.md)，`assets` 命令见 [references/assets-cli.md](../foreman/locales/zh-Hans/references/assets-cli.md)。
 
 ## 实时查看和网页看板
 
@@ -296,7 +296,7 @@ flowchart TD
 - 任务结束后画面留在屏幕上，写着用时、改动、token 用量和费用。加 `--verbose` 能看到全部细节，包括原始推理和命令输出。
 - 一个新对话第一次打开时，会先放几秒启动动画（模型的像素头像和一两句玩笑），按任意键跳过，`dispatch.intro: false` 关掉。
 
-完整的画面说明见 [references/watch.md](../foreman/locales/zh-CN/references/watch.md)。
+完整的画面说明见 [references/watch.md](../foreman/locales/zh-Hans/references/watch.md)。
 
 ### 网页看板
 
@@ -311,7 +311,7 @@ flowchart TD
 如果 VPS 上的 Claude 通过 SSH 派活，在保存 Foreman 运行记录的电脑上打开看板。即使 Claude 对话日志只在 VPS 上，星图也能展示各席位的运行情况。没有传入 `CLAUDE_CODE_SESSION_ID` 的任务按工作目录共用一个 `Foreman` 条目；每次调用时传入原始会话 ID，就能分开同一目录里的多个对话。主持方的发言和用量需要看板所在电脑能读取对应的对话日志。从另一台电脑查看时，运行 `ssh -N -L 127.0.0.1:PORT:127.0.0.1:PORT HOST`，把 `PORT` 替换成链接里的端口，`HOST` 替换成运行看板的 SSH 目标，再打开原链接。
 - 需要较新的浏览器（Chrome 或 Edge 111、Firefox 113、Safari 16.2 及以上），服务加标签页大约占 200 MB 内存；内存紧张的电脑上，`/foreman:setup` 会建议关着。
 
-回放已结束的对话来排查问题，见 [references/cli.md](../foreman/locales/zh-CN/references/cli.md) 里的 `board` 一节。
+回放已结束的对话来排查问题，见 [references/cli.md](../foreman/locales/zh-Hans/references/cli.md) 里的 `board` 一节。
 
 ## 协作方
 
@@ -320,7 +320,7 @@ flowchart TD
 | `codex cli` | Codex CLI | 执行、讨论、审查、出图 | 是 | Codex 自己的沙箱 | 你的 Codex 订阅或 OpenAI API |
 | `opencode cli` | opencode，以及它能用的模型 | 讨论和审查；你允许后也能执行 | 是 | 只给任务需要的工具，再加写入规则；没有系统沙箱 | 你在 opencode 里登录的服务商，或者 OpenCode Go 订阅 |
 | `pi cli` | pi，以及它能用的模型 | 同 opencode | 是 | 只给任务需要的工具，再加一个把文件读写限制在项目里的守卫；没有系统沙箱 | 你在 pi 里登录的服务商 |
-| `agy cli` | Agy CLI（Google Antigravity CLI） | 讨论和审查；你允许后也能执行 | 是 | 装在 agy 全局钩子里的守卫检查每一次工具调用 | 你在 agy 里登录的 Google 账号 |
+| `agy cli` | Agy CLI（Google Antigravity CLI） | 讨论和审查；你允许后也能执行 | 是 | 只在 foreman 启动的 agy 里加载的守卫检查每一次工具调用 | 你在 agy 里登录的 Google 账号 |
 | `codebuddy cli` | CodeBuddy CLI（腾讯云） | 讨论和审查；你允许后也能执行 | 是 | 守卫钩子把读写限制在项目里 | 你在 CodeBuddy 里登录的腾讯云账号 |
 | `api` | 任何兼容 OpenAI 接口的模型 | 讨论和审查 | 否，由 Claude Code 附上相关文件 | 不适用 | 服务商的 API 余额 |
 
@@ -381,14 +381,14 @@ flowchart TD
 
 [Agy CLI](https://github.com/google-antigravity/antigravity-cli)（Google Antigravity CLI，命令是 `agy`）能参加讨论和审查，你允许后也能做执行任务。目前只在 Windows 11 上验证过。
 
-1. **装守卫**：agy 不能按次加载插件，foreman 只能靠 agy 全局钩子里的守卫管住它的工具。`/foreman:setup` 加 agy 时会先征得你同意，再把守卫装到 `~/.gemini/config/` 下（会先备份你现有的 `hooks.json`）。插件升级后，下次用到 agy 时守卫会自己换成新版，不用重装。
+1. **装守卫**：agy 不能按次加载插件，foreman 靠一个钩子守卫管住它的工具。`/foreman:setup` 加 agy 时会先征得你同意，再把守卫装进 foreman 自己的目录（`~/.claude/foreman/agy-guard/`），每次启动 agy 时用 `--add-dir` 带上。以前的版本把守卫装在 agy 的全局 `~/.gemini/config/hooks.json` 里，下次用到 agy 时会先备份、再把它从那里移走。插件升级后，守卫也会自己换成新版，不用重装。需要 agy 1.5.30 或更高版本。
 2. **写进配置**：运行 `agy models` 看能用哪些模型。agy 把推理强度写在模型 ID 末尾（`gemini-3.8-flash-high`）；在 foreman 里模型和推理强度分开写：`{ "type": "agy cli", "model": "gemini-3.8-flash" }`，格子里写 `"effort": "high"`。
 
-- **对你自己用 agy 的影响**：foreman 没在跑 agy 时，守卫让 agy 照原样工作（每次工具调用多花大约 0.1 秒）。foreman 在某个目录里跑 agy 的期间，你在同一个目录里自己用 agy，工具调用会被暂停，提示里写明原因和到什么时候。
+- **对你自己用 agy 的影响**：没有。你自己用 agy CLI 或 Antigravity 桌面版时不会加载守卫。只有一个例外：你手动续接 foreman 建的 agy 会话时会加载它，这时工具调用会被拦下，新开一个会话就好。
 - **讨论和审查**只能读文件，范围是项目和你用 `--add-dir` 加的目录。agy 的沙箱通过插件检测的机器上，它还能在沙箱里跑只读命令；Windows 上暂时不行，因为那里 agy 的沙箱能读到用户目录以外的文件夹。
 - **上网和浏览器**：讨论和执行时 agy 能搜网页。它的浏览器子 agent 也放开了：它通过 Chrome 的远程调试操作你自己正在用的 Chrome，所以是带着你的登录状态在做事；你在 `chrome://inspect/#remote-debugging` 打开远程调试后它才连得上。它能读你已经打开的标签页，也能以你的身份操作网站、本机服务和内网系统。审查时这些都不放开。
-- **什么时候不用 agy**：项目里有 agy 自己的钩子、MCP 或插件配置，或者全局 `hooks.json` 里还有别的钩子时，foreman 没法替它们担保，这次就不派 agy，并写明是哪个文件挡住了。
-- **卸载守卫**：让 Claude Code 运行 `agy-guard uninstall`。插件已经删了没法运行的话，从 `~/.gemini/config/hooks.json` 里删掉名叫 `foreman-guard` 的那一条，再删掉同一目录下的 `foreman-agy-guard.mjs`、`foreman-agy-guard.cmd` 和 `foreman-agy-guard.sh`。只删文件不删那一条，agy 的所有工具调用都会被挡住。
+- **什么时候不用 agy**：项目里有 agy 自己的钩子、MCP 或插件配置，或者你的全局 `hooks.json` 里还有启用的钩子时，foreman 没法替它们担保，这次就不派 agy，并写明是哪个文件挡住了。
+- **卸载守卫**：让 Claude Code 运行 `agy-guard uninstall`。插件已经删了没法运行的话，直接删掉 `~/.claude/foreman/agy-guard/` 这个文件夹。还用着旧版守卫的，再从 `~/.gemini/config/hooks.json` 里删掉名叫 `foreman-guard` 的那一条和同一目录下的 `foreman-agy-guard.mjs`、`foreman-agy-guard.cmd`、`foreman-agy-guard.sh`。
 
 ### 让协作方改文件
 
@@ -405,7 +405,7 @@ Codex 装好就能做执行任务。opencode、pi、agy 和 CodeBuddy 要你在�
 - **agy** 把 `--add-dir` 加的目录当成只读；项目包含、或者本身就在你主目录下的 `.gemini` 或 `.claude`、foreman 的状态目录、运行记录目录里面时，不给它派执行任务。
 - **CodeBuddy** 在你的 CodeBuddy 用户设置里有 `permissions.deny` 或 `permissions.ask` 规则时，不接 `edit` 档的活。
 
-各家完整的规则见 [references/config.md](../foreman/locales/zh-CN/references/config.md)。
+各家完整的规则见 [references/config.md](../foreman/locales/zh-Hans/references/config.md)。
 
 ## 配置
 
@@ -419,7 +419,7 @@ Codex 装好就能做执行任务。opencode、pi、agy 和 CodeBuddy 要你在�
 | 项目偏好 | `<项目目录>/.claude/foreman.md` | 只管这个项目，和用户偏好冲突时以它为准 | 同上 |
 | 模型特长文档 | `~/.claude/foreman/models.md` | 各模型擅长什么、有什么短处，见[模型特长文档](#模型特长文档) | 同上 |
 
-`FOREMAN_CONFIG` 环境变量指向别的用户配置时，用户偏好和模型特长文档也放在那个文件所在的目录里。这些文件都可以直接改，也可以跟 Claude Code 说"用 `/foreman:config` 把复杂任务改成 ultra"这样的话。每一项设置的说明都在 [references/config.md](../foreman/locales/zh-CN/references/config.md)。
+`FOREMAN_CONFIG` 环境变量指向别的用户配置时，用户偏好和模型特长文档也放在那个文件所在的目录里。这些文件都可以直接改，也可以跟 Claude Code 说"用 `/foreman:config` 把复杂任务改成 ultra"这样的话。每一项设置的说明都在 [references/config.md](../foreman/locales/zh-Hans/references/config.md)。
 
 ### 配置的结构
 
@@ -597,7 +597,7 @@ Codex 装好就能做执行任务。opencode、pi、agy 和 CodeBuddy 要你在�
 }
 ```
 
-Claude Code 每次派活都按你写的场景路由挑场景，并说明依据的是哪一条。场景里没写的格子沿用 `default`。用户配置里一定要有 `default`；项目配置可以只写场景块，没写到的部分沿用用户配置。细节见 [references/config.md](../foreman/locales/zh-CN/references/config.md) 的"场景"。
+Claude Code 每次派活都按你写的场景路由挑场景，并说明依据的是哪一条。场景里没写的格子沿用 `default`。用户配置里一定要有 `default`；项目配置可以只写场景块，没写到的部分沿用用户配置。细节见 [references/config.md](../foreman/locales/zh-Hans/references/config.md) 的"场景"。
 
 ### 偏好文件
 
@@ -615,11 +615,11 @@ Claude Code 每次派活都按你写的场景路由挑场景，并说明依据�
 - 性能和可维护性互相拉扯的讨论用多角色模式。
 ```
 
-偏好能改变做事的方式，但改不了插件的硬规则：必选、材料能不能发给某一家、讨论和审查只读、需要弹窗确认的事、每一级的席位数，都照配置来。多角色讨论的自定义角色也写在这里（写法见 [references/roles.md](../foreman/locales/zh-CN/references/roles.md) 的"自定义角色"）。
+偏好能改变做事的方式，但改不了插件的硬规则：必选、材料能不能发给某一家、讨论和审查只读、需要弹窗确认的事、每一级的席位数，都照配置来。多角色讨论的自定义角色也写在这里（写法见 [references/roles.md](../foreman/locales/zh-Hans/references/roles.md) 的"自定义角色"）。
 
 ### 模型特长文档
 
-`~/.claude/foreman/models.md` 用来写你对各个模型的了解。`/foreman:setup` 会生成它，每个在用的模型一节：一行写它在 LiveBench 上的档位、长处和短处，再加"擅长""短处"两行。GPT 的 Astra 和 Sol、Gemini 4、Claude Opus 这几个系列，这两行先填上插件自带的判断（行末标"插件默认"），比如 GPT 后端编程强，但代码偏防御、写出的文字生硬；其他模型的两行留给你填。Claude 当主持方时，它那一节的擅长还带上插件以前固定的分工：界面视觉定稿和给人读的文字。这些判断和你的体验不一样，就改掉或删掉。以后再跑 setup，只会给新加的模型补一节，不会改你写过的内容。
+`~/.claude/foreman/models.md` 用来写你对各个模型的了解。`/foreman:setup` 会生成它，每个在用的模型一节：一行写它在 LiveBench 上的档位、长处和短处，再加"擅长""短处"两行。GPT 的 Astra 和 Sol、Gemini 4、Claude Opus、Claude Fable 这几个系列，这两行先填上插件自带的判断（行末标"插件默认"），比如 GPT 后端编程强，但代码偏防御、写出的文字生硬；其他模型的两行留给你填。主持方是其他 Claude 模型时，它那一节的擅长填插件以前固定的分工：界面视觉定稿和给人读的文字。这些判断和你的体验不一样，就改掉或删掉。以后再跑 setup，只会给新加的模型补一节，不会改你写过的内容。
 
 ```markdown
 ## gpt-6-astra
@@ -635,10 +635,10 @@ Claude Code 每次派活都按你写的场景路由挑场景，并说明依据�
 ```
 
 - **标题只写模型名**，不写接入方式，所以同一个模型不管经哪个工具调用都用这一节。标题可以只写名字的一部分、省掉版本号：`claude-opus` 能对上 Opus 5.5 和 4.8，`deepseek-flash` 能对上 deepseek-v4.1-flash。几个模型可以写在同一节，用逗号隔开。几节同时对上一个模型时都会读，说法冲突时以更具体的那一节为准。
-- **Claude Code 怎么用它**：一格有几个候选时，按擅长和短处挑；把选中模型的短处变成任务说明里具体的提醒（比如对写代码偏防御的模型，写"只在任务说明要求的地方加兜底"）；验收时重点看这些短处；权衡审查和讨论意见时，也会考虑各个模型的习惯。
-- **它是参考，不是结论**：意见成不成立，照样对照代码和证据核实。它和 LiveBench 档位说法不一致时，以它为准。Claude Code 发现某个模型反复犯同一类错误时，会建议你补一句。
+- **Claude Code 怎么用它**：一格有几个候选时，按擅长和短处挑；把选中模型的短处变成任务说明里具体的提醒（比如对写代码偏防御的模型，写"只在任务说明要求的地方加兜底"）；验收时重点看这些短处，按某条短处删改了东西时，会在汇报里写一句；权衡审查和讨论意见时，也会考虑各个模型的习惯。
+- **它是参考，不是结论**：意见成不成立，照样对照代码和证据核实；习惯只影响采纳多少，风险确实存在的加固建议照样全部采纳。它和 LiveBench 档位说法不一致时，以它为准。Claude Code 发现某个模型反复犯同一类错误时，会建议你补一句。
 
-匹配规则见 [references/config.md](../foreman/locales/zh-CN/references/config.md) 的"模型特长文档"。
+匹配规则见 [references/config.md](../foreman/locales/zh-Hans/references/config.md) 的"模型特长文档"。
 
 ## 安全和隐私
 
@@ -663,7 +663,7 @@ Claude Code 每次派活都按你写的场景路由挑场景，并说明依据�
 
 ## 平台支持
 
-foreman 主要在 Windows 上的 Claude 桌面版里开发和测试（包括 Microsoft Store 版），命令行版也测过。macOS 和 Linux 的代码路径已经写好，但还没实际测过，欢迎反馈问题。
+foreman 主要在 Windows 上的 Claude 桌面版里开发和测试（包括 Microsoft Store 版），命令行版也测过。自动测试在 Windows、macOS 和 Linux 上都会跑，不过用的是假的协作方；真实协作方在 macOS 和 Linux 上还很少测过，欢迎反馈问题。
 
 - **桌面版的终端面板**只接受 ASCII 命令。运行记录目录的路径里有中文等非英文字符时（比如 Windows 用户名是中文），`/foreman:setup` 会提醒你，把 `dispatch.runs_dir` 设成纯英文路径就行。命令行版不受影响。
 - **从图形界面启动的程序**（比如 macOS 桌面版）PATH 里可能没有 Homebrew、nvm 这类目录。foreman 还会到 `/opt/homebrew/bin`、`/usr/local/bin` 等常见位置找命令；还是找不到时，给那个协作方写上 `bin`。插件的钩子要运行 `node`，所以它也得在 PATH 里。
@@ -676,6 +676,13 @@ foreman 主要在 Windows 上的 Claude 桌面版里开发和测试（包括 Mic
 - **同一台电脑上装了不止一份 foreman 的**（比如 marketplace 装了一份、"我的上传"里又有一份），每一份都要升级：旧版读不懂新版写进配置的内容，比如 `run` 候选里写了 Claude Code，或者新的暂停确认写法。
 - **旧配置照常能用**：foreman 第一次读到旧的配置写法时，会改写成现在的写法，每个协作方、推理强度和顺序都不变，原文件备份为 `config.json.bak`。`/foreman:setup` 还会提议清理旧版本留下的东西，比如把按项目写的设置挪到各项目自己的文件里。
 - **agy 守卫**升级后会自己换成新版，不用重装。
+
+### 升级到 1.5
+
+- **用 agy 的**：foreman 现在要求 agy 1.5.30 或更高版本。先用 `agy --version` 看一下，旧的先升级；升级之前 foreman 不会启动它。
+- **agy 守卫换了位置**：从 agy 的全局 `~/.gemini/config/hooks.json` 挪进了 foreman 自己的目录，Antigravity 桌面版和你自己的 agy 命令行不再运行它。下次派活给 agy 时，foreman 会先备份那个文件，再移除旧条目。想马上移除，让 Claude Code 运行 `agy-guard install`；以后不打算在 foreman 里用 agy 的，运行 `agy-guard uninstall`。
+- **简体中文的代号从 `zh-CN` 改成了 `zh-Hans`**，`language` 设置和目录名都一样。配置里写着 `zh-CN` 的照常能用。
+- 配置、偏好文件、模型特长文档和运行记录都不用改。
 
 ### 升级到 1.4
 
@@ -714,7 +721,7 @@ foreman 主要在 Windows 上的 Claude 桌面版里开发和测试（包括 Mic
 
 ## 开发
 
-- skill 说明有两种语言：每个 `foreman/skills/<skill>/SKILL.md` 是一个很短的英文入口，说明正文是 `foreman/locales/en/<skill>.md` 和 `foreman/locales/zh-CN/<skill>.md`，`references/` 在它们旁边。改说明时两种语言在同一次改动里一起改。`node tools/check-package.mjs` 检查两套的文件一致、两套提示文字的键对得上、网页看板页面是最新构建、旧包名已经清掉。
+- skill 说明有两种语言：每个 `foreman/skills/<skill>/SKILL.md` 是一个很短的英文入口，说明正文是 `foreman/locales/en/<skill>.md` 和 `foreman/locales/zh-Hans/<skill>.md`，`references/` 在它们旁边。改说明时两种语言在同一次改动里一起改。`node tools/check-package.mjs` 检查两套的文件一致、两套提示文字的键对得上、网页看板页面是最新构建、旧包名已经清掉。
 - 测试：`npm test`，不用装任何依赖，见 [tests/README.md](../tests/README.md)。
 - 给用户看的文字和发给协作方的提示都在 `messages.mjs` 里，中英文各一套，用哪一套由 `scripts/language.mjs` 判断。`skills/dispatch/schemas/` 下的三个报告 schema 只有英文。
 - 模型数据：档位在 `scripts/model-tiers.json`（每次发版前用 `tools/import-livebench.mjs` 从 LiveBench 导入），模型身份和别名在 `scripts/models.json`，价格在 `scripts/prices.json`。

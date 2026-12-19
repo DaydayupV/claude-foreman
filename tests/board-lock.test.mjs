@@ -280,7 +280,7 @@ test('build 不同的旧服务被结束并替换，链接不变', (t) => withBoa
   const oldDir = path.join(h.home, 'old-scripts/board');
   // 保留旧服务的实际依赖树，避免共用显示模块新增后只复制入口导致启动失败。
   fs.cpSync(path.dirname(boardDir), path.dirname(oldDir), { recursive: true });
-  write(path.join(oldDir, 'index.html'), '<html lang="zh-CN">old</html>');
+  write(path.join(oldDir, 'index.html'), '<html lang="zh-Hans">old</html>');
   // 旧版服务没有 shutdown 接口（POST 回 405）：board 退回按 pid 结束它
   const serverFile = path.join(oldDir, 'server.mjs');
   fs.writeFileSync(serverFile, fs.readFileSync(serverFile, 'utf8').replaceAll("route === 'shutdown'", "route === 'no-shutdown'"));
@@ -372,7 +372,7 @@ test('插件文件被换掉或删掉后，服务在自查时退出并删掉自�
     fs.utimesSync(path.join(dir, 'index.html'), new Date(), new Date(Date.now() + 5000));
     await new Promise((resolve) => setTimeout(resolve, 400));
     assert.equal(server.child.exitCode, null);
-    if (change === 'replace') write(path.join(dir, 'index.html'), '<html lang="zh-CN">new</html>');
+    if (change === 'replace') write(path.join(dir, 'index.html'), '<html lang="zh-Hans">new</html>');
     else fs.rmSync(path.dirname(dir), { recursive: true, force: true });
     await server.done;
     assert.match(server.stderr, /plugin files were removed or replaced/);
@@ -440,7 +440,7 @@ test('启动途中插件文件被换掉（算 buildId 时），第一次自查�
     const page = ${JSON.stringify(page)}, read = fs.readFileSync;
     let swapped = false;
     fs.readFileSync = (file, ...rest) => {
-      if (!swapped && file === page) { swapped = true; const old = read(file, ...rest); fs.writeFileSync(page, '<html lang="zh-CN">new</html>'); return old; }
+      if (!swapped && file === page) { swapped = true; const old = read(file, ...rest); fs.writeFileSync(page, '<html lang="zh-Hans">new</html>'); return old; }
       return read(file, ...rest);
     };`);
   const server = startServer(h, children, { env: { FOREMAN_TEST_BOARD_TICK_MS: '100', NODE_OPTIONS: `--import=${pathToFileURL(preload).href}` } }, path.join(dir, 'server.mjs'));

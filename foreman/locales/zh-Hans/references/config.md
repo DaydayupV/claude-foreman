@@ -50,7 +50,7 @@
 
 ## language
 
-顶层的 `language` 决定 foreman 的说明、提示、会话开始的提醒和网页看板用哪种语言：`"en"`、`"zh-CN"` 或 `"auto"`（跟随系统）。只认用户配置，写在项目配置里不生效，会有提示。`/foreman:setup` 第一次运行时会问并写进去，之后用 `language --set` 改（见 `references/cli.md`）。
+顶层的 `language` 决定 foreman 的说明、提示、会话开始的提醒和网页看板用哪种语言：`"en"`、`"zh-Hans"` 或 `"auto"`（跟随系统）。只认用户配置，写在项目配置里不生效，会有提示。`/foreman:setup` 第一次运行时会问并写进去，之后用 `language --set` 改（见 `references/cli.md`）。
 
 环境变量 `FOREMAN_LANG` 会盖过它。没写这一项、配置文件又已经存在（还没选过语言）时，按 `models.md` 当初生成时的语言（看它默认的第一行标题）；再往后，以及写了 `"auto"` 时，按系统语言（`LC_ALL`、`LC_MESSAGES`、`LANG`，再看系统区域；Windows 上是区域格式），都看不出来就用英文。认不出的值按 `"auto"` 处理，并给一条警告。终端实时查看和 `status` 里的标签两种语言都是英文。
 
@@ -197,10 +197,10 @@ opencode 自己只按字面路径判断写到哪里，所以执行档注入的�
 | `max_parallel` | 可选，默认 `2`：订阅额度按 5 小时窗口算，并发高了容易一起撞限额 |
 | `run_access` | 可选，和 opencode、pi 一样：`"edit"` 或 `"shell"`，只能写在用户配置里。不写就不能放进 `run` 和 `draw` 格子，也不能被点名派执行 |
 
-能参加讨论和审查；写了 `run_access` 还能做执行任务。登录由 agy 自己管，插件不碰。agy 不能按次加载扩展，插件靠它的全局钩子管住工具：
-- 用之前要装守卫（`agy-guard install`，`/foreman:setup` 会先征求用户同意）：在 `~/.gemini/config/hooks.json` 里加一个 `foreman-guard` 条目，同目录写启动器和守卫脚本。没有 foreman 运行时守卫回答 `ask`，用户平时用 agy 不受影响；
-- 每次派出前自检：项目（从工作目录往上到仓库根，加上每个 `--add-dir`）的 `.agents` 等目录里有 agy 的钩子、MCP 或插件配置，或者全局 `hooks.json` 里有 foreman 以外的钩子，就不派，报错写明是哪个文件；守卫文件和插件里的不一致时在锁里重新写入；
-- 守卫只放行读文件（路径限定在项目目录和 `--add-dir` 里）和任务清单；本机 agy 的沙箱经探针确认可用时（Windows 上不探测、一律按不可用处理：agy 的 Windows 沙箱不拦用户目录以外的读取），读档再放行沙箱里的命令：沙箱里改不了项目内外的文件、上不了网，但系统临时目录仍然可写。沙箱不可用时没有 shell，讨论材料附上 `git ls-files` 的清单；
+能参加讨论和审查；写了 `run_access` 还能做执行任务。登录由 agy 自己管，插件不碰。agy 不能按次加载扩展，插件把守卫放在 foreman 自己的目录里，每次启动 agy 时用 `--add-dir` 带上，靠它的钩子管住工具：
+- 用之前要装守卫（`agy-guard install`，`/foreman:setup` 会先征求用户同意）：在 foreman 状态目录的 `agy-guard/.agents/` 下写 `hooks.json`（一个 `foreman-guard` 条目）、启动器和守卫脚本。这个文件夹只在 foreman 启动的 agy 里加载，用户自己的 agy CLI 和 Antigravity 桌面版不运行守卫；用户手动续接 foreman 建的会话时也会加载它，那时没有策略，工具一律被拒。以前装在全局 `~/.gemini/config/hooks.json` 里的旧条目，下一次派 agy 或 `agy-guard install` 时备份后移除。需要 agy 1.5.30 或更高版本，低了不派；
+- 每次派出前自检：项目（从工作目录往上到仓库根，加上每个 `--add-dir`）的 `.agents` 等目录里有 agy 的钩子、MCP 或插件配置，或者 agy 还会加载 foreman 以外的钩子（全局 `hooks.json` 里启用的条目），就不派，报错写明是哪个文件；守卫文件和插件里的不一致时在锁里重新写入；
+- 守卫只放行读文件（路径限定在项目目录和 `--add-dir` 里）和任务清单；本机 agy 的沙箱经探针确认可用时（Windows 上不探测、一律按不可用处理：agy 的 Windows 沙箱不拦用户目录以外的读取），读档再放行沙箱里的命令：沙箱里改不了项目内外的文件、上不了网，但系统临时目录仍然可写。沙箱不可用时没有 shell，讨论材料附上 `git ls-files` 的清单。工具带了守卫不认识的参数时，参数名里有 `path`、`file`、`dir`、`url`、`command`、`sandbox` 这类字样的拒绝，其余放行；
 - 讨论和执行时另外放行上网和浏览器工具，审查、报告格式修复和沙箱探针不放行：
   - `search_web` 搜网页：在 agy 的服务端搜，给出的来源是 Google 的跳转链接（`vertexaisearch.cloud.google.com/grounding-api-redirect/…`）；
   - 读网页（`read_url_content`）和 `open_browser_url`：守卫放行，但 agy 1.5.16 的命令行版本身没启用，调用会报 not enabled；
@@ -209,8 +209,8 @@ opencode 自己只按字面路径判断写到哪里，所以执行档注入的�
   - 名字可能来自用户自己配的 MCP 服务器的工具一律拒绝：agy 预载工具的名字是 `mcp_<服务器>_<工具>`，`~/.gemini/config/mcp_config.json` 里有服务器名和它撞上（比如名叫 `chrome-devtools`）时，浏览器的这类工具不放行；这个文件读不了时也不放行；
   - 别的子 agent 类型、用户自己配的 MCP 服务器和 `ask_question` 照旧拒绝；
 - 执行时按 `run_access` 放行，和 pi 的两档相同，不用沙箱（各平台一样，Windows 也支持）：`edit` 再放行写文件，只能写项目目录里的文件（`--add-dir` 给的目录只能读，在项目里面的也一样），不能运行命令，任务说明末尾附上 `git ls-files` 的清单；`shell` 再放行运行命令，**没有系统沙箱**，命令能碰到整台机器、也能联网，只靠任务说明约束。两档都不许写项目里的 `.git`、`.claude`、`.gemini`、`.agents`、`.agent`、`_agents`、`_agent` 目录（不分大小写，写法本身和真实路径都查；这些目录是链接、`.git` 是写着 `gitdir:` 的文件时，指向的目录也不许写）：写这些目录等于改 git、Claude Code 或 agy 的配置和钩子。`.agents` 这四种目录的例外和 opencode 一节相同：只有 `skills/` 下的文件能写；项目根上这几种目录里 `skills/` 以外的链接，落点在项目里的也不许写。有其他硬链接的文件不许写：写一个会同时改到另一个路径。agy 的设置目录、foreman 的状态目录和运行记录也不许写，哪怕它们在项目里。写入路径带 `.` 或 `..` 段、Windows 上有段名以点或空格结尾时，拿不准实际写到哪里，一律拒绝；指向项目外网络共享的路径在访问之前就拒绝。项目目录包含主目录下的 `.gemini` 或 `.claude`（比如项目目录就是主目录），或者本身就在 agy 的设置、foreman 的状态目录或运行记录里面时，不派执行任务。上网和浏览器工具和讨论时一样放行；
-- 插件升级后，守卫文件和插件里的不一致时，下一次派 agy 或运行 `check` 会自动换成新版（`hooks.json` 不动），不用重装；有别的 agy 任务正在运行时这次不换、也不派（报错写明是哪些任务），等它们结束再派；
-- 启动前去掉密钥类环境变量（只留 agy 自己登录可能用到的 `GEMINI_API_KEY`）；运行期间在 foreman 状态目录写启动标记，同一目录里没有带策略的 agy 会被守卫拒绝工具调用；守卫的每次决定记在 `run_dir` 的 `agy-guard.jsonl`，用了工具却没有决定记录的一轮判失败；
+- 插件升级后，守卫文件和插件里的不一致时，下一次派 agy 或运行 `check` 会自动换成新版（专用的 `hooks.json` 不动），不用重装；有别的 agy 任务正在运行时这次不换、也不派（报错写明是哪些任务），等它们结束再派；
+- 启动前去掉密钥类环境变量（只留 agy 自己登录可能用到的 `GEMINI_API_KEY`）；运行期间在 foreman 状态目录写启动标记，安装和卸载守卫要等这些运行结束；守卫的每次决定记在 `run_dir` 的 `agy-guard.jsonl`，用了工具却没有决定记录的一轮判失败。agy 1.5.25 起钩子出错（超时、崩溃、输出不合法）会放行工具，所以守卫自己 8 秒内判断不完就拒绝，启动器在守卫出错时也回答拒绝；agy 日志里出现守卫钩子出错的记录时，这一轮判失败，回复不采用；
 - 用户自己的 GEMINI.md、skill 照常加载，全局 MCP 服务器会启动但工具被拒绝；会话出现在 agy 的历史里。
 
 **`type: "codebuddy cli"`**（本机的 CodeBuddy CLI，即腾讯云代码助手，npm 包 `@tencent-ai/codebuddy-code`，命令 `codebuddy` / `cbc`）
@@ -262,12 +262,12 @@ opencode 自己只按字面路径判断写到哪里，所以执行档注入的�
 |  | codex cli | opencode cli | pi cli | agy cli | codebuddy cli | api |
 |---|---|---|---|---|---|---|
 | 能做的任务（`modes`） | 执行、审查、讨论 | 执行（要写 `run_access`）、审查、讨论 | 执行（要写 `run_access`）、审查、讨论 | 执行（要写 `run_access`）、审查、讨论 | 执行（要写 `run_access`）、审查、讨论 | 讨论、审查（只审文本材料） |
-| 隔离（`isolation`） | 系统沙箱（`os`），看沙箱配置 | 只有工具权限（`tools`） | 只有工具权限加守卫扩展（`tools`） | 全局钩子里的守卫（`tools`）；讨论和审查的只读命令在 agy 沙箱里，执行不用沙箱 | 工具权限加守卫钩子（`tools`） | 无（`none`），只收发文字 |
+| 隔离（`isolation`） | 系统沙箱（`os`），看沙箱配置 | 只有工具权限（`tools`） | 只有工具权限加守卫扩展（`tools`） | foreman 目录里的守卫钩子，经 `--add-dir` 加载（`tools`）；讨论和审查的只读命令在 agy 沙箱里，执行不用沙箱 | 工具权限加守卫钩子（`tools`） | 无（`none`），只收发文字 |
 | 自己读代码（`reads_code`） | 能 | 能 | 能 | 能 | 能 | 不能，靠附带文件 |
 | 原生格式约束（`native_schema`） | 有 | 没有，靠提示词加一次修复 | 没有，同左 | 没有，同左 | 有（`--json-schema`） | 没有，同左 |
 | 原生审查（`native_review`） | 有 | 没有 | 没有 | 没有 | 没有 | 没有 |
 | 出图（`images`） | 能 | 不能 | 不能 | 不能 | 不能 | 不能 |
-| 看图（`reads_images`），决定能不能做 `visual` 审查 | 能（view_image） | 先记为不能（还没验证） | 先记为不能（还没验证） | 先记为不能（还没验证） | 先记为不能（还没验证） | 不能 |
+| 看图（`reads_images`），决定能不能做 `visual` 审查 | 能（view_image） | 先记为不能（还没验证） | 先记为不能（还没验证） | 能（read_file 会把图片本身交给模型） | 先记为不能（还没验证） | 不能 |
 | 上网（讨论和执行时；审查都不能；不在 `capabilities` 里） | 能，用 Codex 自己的网页搜索 | 能读网页（`webfetch`）；在 opencode 里配了网页搜索服务才能搜 | 不能 | 能搜网页；浏览器子 agent 要 Chrome 开远程调试 | 能，`WebSearch` 搜网页、`WebFetch` 读网页 | 不能 |
 | 讨论和审查的只读保障（结果的 `readonly`） | `sandbox`（配了 `read-only` 沙箱）或 `audited` | `tools` | `tools` | `tools` | `tools` | `tools` |
 
@@ -370,7 +370,7 @@ opencode 自己只按字面路径判断写到哪里，所以执行档注入的�
 - 同一个文件里同时写了 `levels`（对象）和 `modules` 时直接报错，不猜以哪个为准；`levels` 是上面那行说明文字时不算。项目配置里的 `levels` 不改写文件，只在内存里按 `modules` 读，并提示改成新写法。
 - 用户配置里的 `projects`（按项目目录写的覆盖）已经不用了：读到时不生效，每次都提示一次，`summary.warnings` 里有一条 `obsolete_projects`。改成在各项目里写 `.claude/foreman.json`（见文末），`/foreman:setup` 可以帮着搬过去，并从用户配置里删掉 `projects`。
 - 从 1.2 及更早的版本升级时，项目配置从"只能收紧"变成了"覆盖用户配置"：以前写了会被忽略的放宽项（加候选、调高席位、延长超时等），升级后会生效；项目在某一格写 `"claude code"` 也不再挡住 `--agent` 点名派出（以前会挡住，并列在 `closed_by_project` 里，这个字段已经去掉）。`config` 和 `check` 会把还是平铺写法的项目配置列进 `summary.warnings`（`project_modules_flat`），`/foreman:setup` 会提醒你核对里面的放宽项。
-- 从 1.2 及更早的版本升级时，界面视觉定稿和给人读的文字不再固定由 Claude 做，和其余实现一样按 run 的格子和 models.md 决定。想保持原来的做法，在 run 写了外部候选的格子里加上 `{ "agent": "claude code" }`，并在 models.md 里 Claude 那一节写明它擅长这些（`/foreman:setup` 生成的默认版本就是这样写的，也会问要不要加进格子）。混合候选和整格 `"self"` 是这一版新加的写法，旧版插件读到会报错：每台电脑都要升级，一台电脑上装了几份 foreman 的都要升级（它们读同一份配置）。
+- 从 1.2 及更早的版本升级时，界面视觉定稿和给人读的文字不再固定由 Claude 做，和其余实现一样按 run 的格子和 models.md 决定。想保持原来的做法，在 run 写了外部候选的格子里加上 `{ "agent": "claude code" }`，并在 models.md 里 Claude 那一节写明它擅长这些（`/foreman:setup` 生成的默认版本里，Opus 只写了界面视觉定稿，给人读的文字要自己补上；setup 也会问要不要加进格子）。混合候选和整格 `"self"` 是这一版新加的写法，旧版插件读到会报错：每台电脑都要升级，一台电脑上装了几份 foreman 的都要升级（它们读同一份配置）。
 - 第一次读到平铺的 `modules`（下面直接是 `discuss`、`run`、`review`、`image`）时，脚本把它整体放进 `modules.default`，原文件先备份，并提示改写了什么；格子的内容一点不变。项目配置里的平铺写法不改写文件，只在内存里按 `default` 读，并提示改成新写法。同一个 `modules` 里既有平铺的模块又有场景时直接报错。不认识场景写法的旧版插件读到 `modules.default` 会报错，所以每台电脑都要升级。
 
 ## 场景
@@ -457,9 +457,9 @@ opencode 自己只按字面路径判断写到哪里，所以执行档注入的�
   - **模糊匹配**：拿标题和这个模型的每一种写法比：身份 ID、`scripts/models.json` 里登记的别名、配置里写的模型名，任意一种对得上就算。比较前两边按同样的规则归一（大小写、服务商前缀、Claude 的小数版本号写成连字符都不影响），再切成段：在 `-`、`_` 处，以及字母和数字的交界处切开，连续的纯数字段算一个版本号（`claude-opus-4-5` 的版本是 4.5）。标题写出的每一段都按顺序出现在模型名里，这一节就对得上这个模型，没写的段可以省略。词要完全相同，版本号按整段前缀比：`claude-opus` 对得上 claude-opus-5-5 和 claude-opus-4-8，`claude-opus-5` 对得上 5.5、对不上 4.5，`deepseek-flash` 对得上 deepseek-v4.1-flash，`glm-flash` 对不上 glm-5.3-flashx。也可以写展示名，比如 `Claude Opus 5.5`。
   - **一节写几个模型**：用中英文逗号或顿号隔开，比如 `## claude-opus, claude-fable`。括号里的内容是备注（里面的逗号也不算分隔），不参与匹配。
   - **几节都对得上一个模型**：都读；说法冲突时以更具体的那一节为准。和模型名完全一样的最具体，其余写出的段越多越具体。
-  - **默认版本**：每个在用的模型一节，标题是确切的模型 ID，下面一行 LiveBench 的档位和长短处，再加"擅长""短处"两行。GPT 的 Astra 和 Sol、Gemini 4、Claude Opus 这几个系列，这两行带上插件自带的判断（按和标题一样的模糊匹配对上，行末标"（插件默认，2026-11，可改）"）；其他模型的两行空着。标题可以自己改宽，几节也可以合并。
-- **生成**：`model-notes --write [--host-model <模型 ID>]`，`/foreman:setup` 会运行它。文件不存在就新建；已存在只在末尾给哪一节都对不上的模型补一节，写过的内容一个字节都不改。"在用的模型"是用户配置各格（各场景）引用到的协作方的模型，再加上 `--host-model`。主持方的模型是 Claude 系列时，它那一节的擅长行还带上插件以前固定的分工：界面视觉定稿、给人读的文字（Opus 接在它的系列判断后面）。不带 `--write` 时只报告状态，不写文件。
-- **状态**：`config` 输出的 `model_notes` 是 `{ "file", "exists", "missing", "unwritten" }`。`missing` 是在用、但哪一节都对不上的模型；`unwritten` 是有节对得上、但这些节除了默认的几行（LiveBench 那一行、空着的擅长和短处、原样没改的插件默认判断）什么都还没写的模型。文件不存在时 `summary.warnings` 里有一条 `models_doc_missing`。
+  - **默认版本**：每个在用的模型一节，标题是确切的模型 ID，下面一行 LiveBench 的档位和长短处，再加"擅长""短处"两行。GPT 的 Astra 和 Sol、Gemini 4、Claude Opus、Claude Fable 这几个系列，这两行带上插件自带的判断（按和标题一样的模糊匹配对上，行末标"（插件默认，2026-12，可改）"）；其他模型的两行空着。标题可以自己改宽，几节也可以合并。
+- **生成**：`model-notes --write [--host-model <模型 ID>]`，`/foreman:setup` 会运行它。文件不存在就新建；已存在只在末尾给哪一节都对不上的模型补一节，写过的内容一个字节都不改。"在用的模型"是用户配置各格（各场景）引用到的协作方的模型，再加上 `--host-model`。主持方是没有自带判断的 Claude 模型时，它那一节的擅长行写插件以前固定的分工：界面视觉定稿、给人读的文字。不带 `--write` 时只报告状态，不写文件。
+- **状态**：`config` 输出的 `model_notes` 是 `{ "file", "exists", "missing", "unwritten" }`。`missing` 是在用、但哪一节都对不上的模型；`unwritten` 是有节对得上、但这些节除了默认的几行（LiveBench 那一行、空着的擅长和短处、原样没改的插件默认判断，包括上一版的）什么都还没写的模型。文件不存在时 `summary.warnings` 里有一条 `models_doc_missing`。
 - **注入**：会话开始的提醒钩子把整份文件接在偏好文件后面注入，长度上限和偏好文件一样，超出的部分截掉并提示。
 - **补充**：验收或审查时发现某个模型反复出现同一类问题、文档里还没写的，向用户汇报时提议补进 models.md，用户同意再改。
 - 只有用户级这一份，项目里不能另写。

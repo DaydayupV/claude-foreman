@@ -1,6 +1,6 @@
 # foreman 黑盒回归基线
 
-在仓库根目录运行 `npm test`（要 Node 18.18 或更高：它用 `--import` 预加载 `tests/helpers.mjs`）。单文件可用 `node --test tests/discuss.test.mjs`，也可替换为下面任意测试文件。仅使用 Node 内置模块和已有的 Git，不安装依赖。
+在仓库根目录运行 `npm test`（要 Node 18.18 或更高：它用 `--import` 预加载 `tests/helpers.mjs`）。单文件可用 `node --test tests/discuss.test.mjs`，也可替换为下面任意测试文件。仅使用 Node 内置模块和已有的 Git，不安装依赖。每次推送到 main 和每个 PR，GitHub 都会在 Windows、macOS 和 Linux 上各跑一遍（`.github/workflows/test.yml`）。
 
 所有产品调用都是子进程：`node foreman/skills/dispatch/scripts/cli.mjs` 或 `foreman/hooks/*.mjs`。仅导入允许的 `messages.mjs` 取提示文字。基线固定当前实现，不预先要求设计文档中后续阶段的行为。
 
@@ -28,7 +28,7 @@
 
 | 要求 | 文件 | 测试名 |
 |---|---|---|
-| Agy CLI 第 1、2 期 | agy.test.mjs | agy 守卫逐档逐工具校验放行范围，拒绝未知工具和未知参数；讨论和执行（策略带 web）放行上网工具和浏览器子 agent 整条链，审查、报告修复、探针和 check 不带 web，上网和浏览器参数带本机路径或非 http(s) 网址时拒绝，web 不是布尔值时策略无效，工具名或服务名和 mcp_config.json 里的用户服务器撞上、或者这个文件读不了时拒绝，.git 链接到 gitfile 时按项目根解析 gitdir 并保护 gitfile 本身，没被拒绝的网页步骤才记成 web_search 事件，结构化错误没有原因时也按输出判断命令有没有启动；执行 edit、shell 两档只写项目、附加目录只读，按写法和真实路径拦截受保护目录（含链接目标和 gitdir），拒绝带 . 或 .. 段、Windows 段名末尾带点或空格的写入路径，项目外网络共享路径不碰文件系统就拒绝，agy 的设置、foreman 的状态目录和运行记录在项目里也不能写；shell 档延长命令的同步等待、决定记录写下完整命令行；执行不跑探针、不查 /permissions，改动按真实路径归属 agent，返工沿用会话和档位，项目根不安全时拒绝派出；任务清单 update_steps 各档放行；agy 自检静态扫描四种目录、祖先、add-dir、插件和大小写，拒绝前不启动 agy；agy check 六步、models 两列、清理密钥环境以及模型身份和价格；项目配置可以调低、调高或改用 agy 默认档位；agy 默认并发准入、排队、status 和看板 channel 共用接线；agy 原文形状的嵌套事件归一后保留时间线、步骤用量和最终回复；agy /hooks 只核对 command.data 的来源和唯一动作，response 不参与判断；agy 查询遇到账号 EOF 等两秒仅重试一次，每次仍有策略并清理标记；agy check 只接受令牌及 read_file allow，额度只读各桶数值 |
+| Agy CLI 第 1、2 期 | agy.test.mjs | agy 守卫逐档逐工具校验放行范围，拒绝未知工具和名字涉及路径、命令、沙箱的新参数，普通新参数放行；守卫装在 foreman 的专用目录、经 --add-dir 加载，旧全局条目自动迁走，没有策略一律拒绝，8 秒内判断不完就拒绝，启动器在守卫出错时拒绝，日志里有守卫钩子出错的行时这一轮失败，agy 低于 1.5.30 不派；讨论和执行（策略带 web）放行上网工具和浏览器子 agent 整条链，审查、报告修复、探针和 check 不带 web，上网和浏览器参数带本机路径或非 http(s) 网址时拒绝，web 不是布尔值时策略无效，工具名或服务名和 mcp_config.json 里的用户服务器撞上、或者这个文件读不了时拒绝，.git 链接到 gitfile 时按项目根解析 gitdir 并保护 gitfile 本身，没被拒绝的网页步骤才记成 web_search 事件，结构化错误没有原因时也按输出判断命令有没有启动；执行 edit、shell 两档只写项目、附加目录只读，按写法和真实路径拦截受保护目录（含链接目标和 gitdir），拒绝带 . 或 .. 段、Windows 段名末尾带点或空格的写入路径，项目外网络共享路径不碰文件系统就拒绝，agy 的设置、foreman 的状态目录和运行记录在项目里也不能写；shell 档延长命令的同步等待、决定记录写下完整命令行；执行不跑探针、不查 /permissions，改动按真实路径归属 agent，返工沿用会话和档位，项目根不安全时拒绝派出；任务清单 update_steps 各档放行；agy 自检静态扫描四种目录、祖先、add-dir、插件和大小写，拒绝前不启动 agy；agy check 六步、models 两列、清理密钥环境以及模型身份和价格；项目配置可以调低、调高或改用 agy 默认档位；agy 默认并发准入、排队、status 和看板 channel 共用接线；agy 原文形状的嵌套事件归一后保留时间线、步骤用量和最终回复；agy /hooks 只核对 command.data 的来源和唯一动作，response 不参与判断；agy 查询遇到账号 EOF 等两秒仅重试一次，每次仍有策略并清理标记；agy check 只接受令牌及 read_file allow，额度只读各桶数值 |
 | 1 初始配置和提示 | config.test.mjs | 没有用户配置时生成初始配置并提示首次使用；英文覆盖变量使用英文首次提示 |
 | 1 旧结构和备份 | config.test.mjs | 零点十以前的配置自动改写并保留原文备份 |
 | 1 校验错误 | config.test.mjs | 未知协作方类型被拒绝；执行等级不能使用 API 协作方；opencode 模型必须带厂商斜杠；讨论等级不能为空；同一讨论等级不能重复参与方 |
@@ -158,7 +158,7 @@
 | 74 模块场景与可配置补漏 | scenes.test.mjs、seats.test.mjs、migration.test.mjs | 场景块解析、保留名 default、项目替换和空块；modules.default 迁移共用备份和锁、写入失败内存补齐、项目平铺只读迁移；混写和缺 default 拒绝，逐场景整体校验，旧 seats/gap 对象拒绝；sceneView/isScened、按层合并、resolved_scenes 和差异表；所有模块的场景参数、一致性阻断、不同场景的必选及提示；直派与计划启动、图像计划和续接沿用场景，换级不换场景；补漏任意候选、CLI 默认模型查重、submit 和启动时 Claude Code 模型查重；check/models 覆盖场景专用协作方和模型 |
 
 | 75 场景统计与看板 | judge-stats.test.mjs、watch-group.test.mjs、scene-display.test.mjs | stats --by scene 优先 meta、再取计划，及 effort/cell 组合；缺失或不可读计划记 null、中英文列名及非法维度提示；终端组标题按 M.list 显示多个场景；fplan 和直派 meta 传递 scene/scene_why，组标题优先计划、无带场景计划时取任务，悬停显示选择理由；终端和网页 groupTask 源码一致，兼容旧计划和未启动席位 |
-| 76 模型特长文档 | model-notes.test.mjs、hooks.test.mjs | 生成默认版本：标题写确切的模型 ID，按别名合并、按场景收录在用模型和主持方；GPT Astra 和 Sol、Gemini 4、Claude Opus 按系列填插件默认判断，Opus 当主持方时合并界面视觉定稿和给人读的文字，其他 Claude 主持方只带这一条；没改过的默认行不算写过。标题模糊匹配：只写一部分、版本号按前缀比、并列几个、括号备注、反引号和末尾的 #；只在文末给对不上的模型补节，保留原有每个字节；会话开始的钩子注入全文 |
+| 76 模型特长文档 | model-notes.test.mjs、hooks.test.mjs | 生成默认版本：标题写确切的模型 ID，按别名合并、按场景收录在用模型和主持方；GPT Astra 和 Sol、Gemini 4、Claude Opus、Claude Fable 按系列填插件默认判断，其他 Claude 当主持方时写界面视觉定稿和给人读的文字；没改过的默认行（包括上一版的）不算写过。标题模糊匹配：只写一部分、版本号按前缀比、并列几个、括号备注、反引号和末尾的 #；只在文末给对不上的模型补节，保留原有每个字节；会话开始的钩子注入全文 |
 
 ## 说明
 

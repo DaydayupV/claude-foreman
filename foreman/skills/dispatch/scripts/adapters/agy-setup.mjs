@@ -1,4 +1,4 @@
-// agy 全局守卫的安装、自检、启动标记和沙箱探针；所有改写与派出共用一把锁。
+// agy 守卫的安装、自检、启动标记和沙箱探针；所有改写与派出共用一把锁。
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -24,7 +24,9 @@ const HASH = (s) => createHash('sha256').update(s).digest('hex');
 const object = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 let ownStartedAt;
 const cmd = () => `node "${ENTRY}"`;
-export const guardDir = () => path.join(os.homedir(), '.gemini', 'config');
+export const globalConfigDir = () => path.join(os.homedir(), '.gemini', 'config');
+export const guardWorkspace = () => path.join(foremanStateDir(), 'agy-guard');
+export const guardDir = () => path.join(guardWorkspace(), '.agents');
 const markerDir = () => path.join(foremanStateDir(), 'agy-markers');
 export const guardEntry = () => ({ PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command:
   // Windows 上要写 .\：Claude Code 给子进程设了 NoDefaultCurrentDirectoryInExePath，cmd 不会在当前目录里找裸文件名。
@@ -65,16 +67,20 @@ function atomic(file, text, mode = 0o600) {
   try { fs.writeFileSync(tmp, text, { mode }); replaceFile(tmp, file); }
   finally { fs.rmSync(tmp, { force: true }); }
 }
-function hooksFile(missing = false) {
-  const file = path.join(guardDir(), 'hooks.json');
-  if (missing && !fs.existsSync(file)) return {};
-  let hooks;
-  try { hooks = strictJson(fs.readFileSync(file, 'utf8')); } catch (e) {
-    if (e.code === 'ENOENT') throw new Error(M.agyGuardMissing(cmd()));
+function hooksFile(dir) {
+  const file = path.join(dir, 'hooks.json');
+  let raw, text, hooks;
+  try {
+    raw = fs.readFileSync(file);
+    // 严格按 UTF-8 解码：坏字节会被悄悄换成替换字符，迁移写回时就丢了用户的原文。
+    text = new TextDecoder('utf-8', { fatal: true }).decode(raw);
+    hooks = strictJson(text);
+  } catch (e) {
+    if (e.code === 'ENOENT') return { raw: Buffer.alloc(0), text: '', hooks: {} };
     throw new Error(M.agyInvalidHooks(file, e.message));
   }
   if (!object(hooks)) throw new Error(M.agyInvalidHooks(file, M.invalid.object));
-  return hooks;
+  return { raw, text, hooks };
 }
 // 第 3.4 节：JSON.parse 会吞掉重名条目，不能靠它确认“恰好一个”守卫。
 function strictJson(text) {
@@ -94,9 +100,10 @@ function strictJson(text) {
 function guardFiles() {
   const dir = guardDir(), script = path.join(dir, 'foreman-agy-guard.mjs');
   const node = process.execPath, shQuote = (s) => `'${s.replaceAll("'", "'\\''")}'`;
-  // 第 3.1 节：cmd 启动器不依赖 PATH；缺依赖时普通会话 ask，foreman 会话 deny。
-  const cmdText = `@echo off\r\nif not exist "${node}" goto missing\r\nif not exist "%~dp0foreman-agy-guard.mjs" goto missing\r\n"${node}" "%~dp0foreman-agy-guard.mjs"\r\nexit /b %errorlevel%\r\n:missing\r\nif defined FOREMAN_AGY_GUARD (\r\n  echo {"decision":"deny","reason":"foreman guard: node or guard script is missing"}\r\n) else (\r\n  echo {"decision":"ask"}\r\n)\r\nexit /b 0\r\n`;
-  const shText = `#!/bin/sh\nif [ -x ${shQuote(node)} ] && [ -f ${shQuote(script)} ]; then\n  exec ${shQuote(node)} ${shQuote(script)}\nfi\nif [ "\$\{FOREMAN_AGY_GUARD+x\}" = x ]; then\n  printf '%s\\n' '{"decision":"deny","reason":"foreman guard: node or guard script is missing"}'\nelse\n  printf '%s\\n' '{"decision":"ask"}'\nfi\n`;
+  // agy 1.5.25 起钩子出错会放行，所以启动器遇到错误也要正常退出并明确拒绝。
+  const failure = '{"decision":"deny","reason":"foreman guard: the guard script failed or node is missing"}';
+  const cmdText = `@echo off\r\nif not exist "${node}" goto failed\r\nif not exist "%~dp0foreman-agy-guard.mjs" goto failed\r\n"${node}" "%~dp0foreman-agy-guard.mjs"\r\nif %errorlevel% equ 0 exit /b 0\r\n:failed\r\necho ${failure}\r\nexit /b 0\r\n`;
+  const shText = `#!/bin/sh\nif [ -x ${shQuote(node)} ] && [ -f ${shQuote(script)} ]; then\n  ${shQuote(node)} ${shQuote(script)} && exit 0\nfi\nprintf '%s\\n' '${failure}'\nexit 0\n`;
   return new Map([['foreman-agy-guard.mjs', fs.readFileSync(SOURCE)], ['foreman-agy-guard.cmd', cmdText], ['foreman-agy-guard.sh', shText]]);
 }
 function matchingFiles() {
@@ -106,6 +113,24 @@ function matchingFiles() {
 }
 function writeFiles() {
   for (const [file, text] of guardFiles()) atomic(path.join(guardDir(), file), text, file.endsWith('.sh') ? 0o700 : 0o600);
+}
+function installGuard() {
+  writeFiles();
+  atomic(path.join(guardDir(), 'hooks.json'), JSON.stringify({ 'foreman-guard': guardEntry() }, null, 2) + '\n');
+}
+function removeLegacyGuard() {
+  const dir = globalConfigDir(), file = path.join(dir, 'hooks.json');
+  // 等待活跃运行检查期间别的程序可能改了全局配置，备份和写回都用刚读到的这一份。
+  const { raw, hooks } = hooksFile(dir);
+  let backup = null;
+  if (Object.hasOwn(hooks, 'foreman-guard')) {
+    backup = `${file}.${Date.now()}-${randomUUID()}.bak`;
+    fs.writeFileSync(backup, raw, { flag: 'wx', mode: 0o600 });
+    delete hooks['foreman-guard'];
+    atomic(file, JSON.stringify(hooks, null, 2) + '\n');
+  }
+  for (const name of guardFiles().keys()) fs.rmSync(path.join(dir, name), { force: true });
+  return backup;
 }
 function activeRuns() {
   const markers = fs.existsSync(markerDir()) ? fs.readdirSync(markerDir()).filter((f) => f.endsWith('.json')).map((file) =>
@@ -137,30 +162,21 @@ async function locked(fn, deadline = Infinity) {
 export async function manageGuard(action) {
   if (!['install', 'uninstall', 'status'].includes(action)) throw new Error(M.agyGuardUsage);
   return locked(() => {
+    const legacy = Object.hasOwn(hooksFile(globalConfigDir()).hooks, 'foreman-guard');
+    const dir = guardWorkspace(), { hooks } = hooksFile(guardDir()), entry = hooks['foreman-guard'];
     if (action === 'status') {
-      const hooks = hooksFile(true), entry = hooks['foreman-guard'];
-      return { installed: !!entry, valid: validEntry(entry) && Object.keys(hooks).length === 1 && matchingFiles(), dir: guardDir(), active: activeRuns() };
+      return { installed: !!entry, valid: validEntry(entry) && Object.keys(hooks).length === 1 && matchingFiles(),
+        dir, disabled: entry?.enabled === false, legacy, active: activeRuns() };
     }
     refuseActive(action);
-    const hooks = hooksFile(true), file = path.join(guardDir(), 'hooks.json');
-    if (action === 'uninstall' && !Object.hasOwn(hooks, 'foreman-guard')) {
-      for (const name of guardFiles().keys()) fs.rmSync(path.join(guardDir(), name), { force: true });
-      return { installed: false, dir: guardDir(), backup: null, message: M.agyNotInstalled };
-    }
-    fs.mkdirSync(guardDir(), { recursive: true });
-    const backup = fs.existsSync(file) ? `${file}.${Date.now()}-${randomUUID()}.bak` : null;
-    if (backup) fs.copyFileSync(file, backup, fs.constants.COPYFILE_EXCL);
     if (action === 'install') {
-      writeFiles();
-      hooks['foreman-guard'] = guardEntry();
-      atomic(file, JSON.stringify(hooks, null, 2) + '\n');
-    } else {
-      delete hooks['foreman-guard'];
-      atomic(file, JSON.stringify(hooks, null, 2) + '\n');
-      for (const name of guardFiles().keys()) fs.rmSync(path.join(guardDir(), name), { force: true });
+      installGuard();
+      const backup = legacy ? removeLegacyGuard() : null;
+      return { installed: true, dir, backup, message: M.agyInstalled(dir, backup) };
     }
-    return { installed: action === 'install', dir: guardDir(), backup, message: action === 'install'
-      ? M.agyInstalled(guardDir(), backup) : M.agyUninstalled };
+    const backup = removeLegacyGuard();
+    fs.rmSync(dir, { recursive: true, force: true });
+    return { installed: false, dir, backup, message: entry || legacy ? M.agyUninstalled : M.agyNotInstalled };
   });
 }
 function validEntry(entry) {
@@ -205,7 +221,7 @@ export function scanProject(cwd, addDirs = []) {
 function createMarker(policy, deadline) {
   const file = path.join(markerDir(), `${policy.nonce}.json`);
   // 查不到也缓存，避免每次查询和修复都重新启动系统工具。
-  // 查询受这一轮总时限约束、最多 5 秒；查不到就不写 started_at（守卫对没有它的标记照旧拦截），下次再查。
+  // 查询受这一轮总时限约束、最多 5 秒；查不到就不写 started_at，安装和卸载仍按活跃运行处理。
   ownStartedAt ??= processStartTimes([process.pid], { timeoutMs: Math.max(1, Math.min(5000, deadline - Date.now())) }).get(process.pid) ?? undefined;
   atomic(file, JSON.stringify({ cwd: policy.root, workspaces: [policy.root, ...policy.add_dirs], expires_at: new Date(deadline).toISOString(),
     pid: process.pid, ...(ownStartedAt != null ? { started_at: ownStartedAt } : {}), run_dir: policy.run_dir }));
@@ -238,6 +254,7 @@ export function removeWorkDir(dir) {
 export function queryAgy(agent, args, timeout = 60000, deadline = Date.now() + timeout) {
   deadline = Math.min(deadline, Date.now() + timeout);
   timeLeft(deadline);
+  if (args[0] === '-p') args = [...args, '--add-dir', guardWorkspace()];
   const dir = workDir('query-');
   try {
     const { file, pre } = agyCommand(agent);
@@ -267,12 +284,12 @@ function loadedHooks(text) {
   } catch { throw new Error(M.agyHooksListing); }
   // 实测 /hooks 的 response 仅供展示；完整名单和来源只认 command.data。
   if (body?.command?.name !== 'hooks' || !Array.isArray(body.command.data?.hooks)) throw new Error(M.agyHooksListing);
-  const hooks = body.command.data.hooks;
+  const hooks = body.command.data.hooks.filter((h) => h?.enabled !== false);
   const others = hooks.filter((h) => typeof h?.name === 'string' && h.name !== 'foreman-guard').map((h) => h.name);
   if (others.length) throw new Error(M.agyOtherHooks(others.join(', ')));
   if (hooks.length !== 1) throw new Error(M.agyGuardInvalid);
   const hook = hooks[0];
-  if (hook?.name !== 'foreman-guard' || hook.enabled !== true || typeof hook.source !== 'string' || !path.isAbsolute(hook.source)
+  if (hook?.name !== 'foreman-guard' || typeof hook.source !== 'string' || !path.isAbsolute(hook.source)
     || !Array.isArray(hook.actions) || hook.actions.length !== 1) throw new Error(M.agyGuardInvalid);
   const key = (file) => { const real = fs.realpathSync.native(path.resolve(file)); return process.platform === 'win32' ? real.toLowerCase() : real; };
   try {
@@ -283,11 +300,21 @@ function loadedHooks(text) {
 }
 function checkGuardFiles(runDir) {
   const notes = [];
-  const hooks = hooksFile();
-  if (!hooks['foreman-guard']) throw new Error(M.agyGuardMissing(cmd()));
-  const others = Object.keys(hooks).filter((name) => name !== 'foreman-guard');
+  let global = hooksFile(globalConfigDir()).hooks;
+  // 旧条目说明用户装过守卫。已有专用配置时只清全局，不能把用户停用的守卫重新打开。
+  if (Object.hasOwn(global, 'foreman-guard')) {
+    refuseActive('install', runDir);
+    if (!fs.existsSync(guardWorkspace())) installGuard();
+    notes.push(M.agyGuardMigrated(removeLegacyGuard()));
+    global = hooksFile(globalConfigDir()).hooks;
+  }
+  const { hooks } = hooksFile(guardDir()), entry = hooks['foreman-guard'];
+  if (!entry) throw new Error(M.agyGuardMissing(cmd()));
+  if (entry.enabled === false) throw new Error(M.agyGuardDisabled(path.join(guardDir(), 'hooks.json')));
+  const others = [...Object.keys(global).filter((name) => global[name]?.enabled !== false),
+    ...Object.keys(hooks).filter((name) => name !== 'foreman-guard' && hooks[name]?.enabled !== false)];
   if (others.length) throw new Error(M.agyOtherHooks(others.join(', ')));
-  if (!validEntry(hooks['foreman-guard'])) throw new Error(M.agyGuardInvalid);
+  if (!validEntry(entry)) throw new Error(M.agyGuardInvalid);
   if (!matchingFiles()) {
     refuseActive('install', runDir);
     writeFiles();
@@ -296,7 +323,7 @@ function checkGuardFiles(runDir) {
   }
   return notes;
 }
-const guardSnapshot = () => HASH(Buffer.concat([fs.readFileSync(path.join(guardDir(), 'hooks.json')),
+const guardSnapshot = () => HASH(Buffer.concat([Buffer.from(hooksFile(globalConfigDir()).text), fs.readFileSync(path.join(guardDir(), 'hooks.json')),
   ...[...guardFiles().keys()].map((file) => fs.readFileSync(path.join(guardDir(), file)))]));
 export async function preflightAgy(policy, deadline) {
   timeLeft(deadline);
@@ -305,7 +332,7 @@ export async function preflightAgy(policy, deadline) {
 }
 function globalMcpNotes() {
   const notes = [];
-  const mcp = path.join(guardDir(), 'mcp_config.json');
+  const mcp = path.join(globalConfigDir(), 'mcp_config.json');
   // 全局 MCP 只做提示（第 3.4 节）：agy 自己会留一个空文件，读不懂时也只提示、不拦派出。
   const text = fs.existsSync(mcp) ? fs.readFileSync(mcp, 'utf8') : '';
   if (text.trim()) {
@@ -408,10 +435,11 @@ export async function probeSandbox({ agent, cwd, addDirs = [], version, run, for
   if (windows) deadline = Math.min(deadline, Date.now() + probeBudget);
   timeLeft(deadline);
   const project = windows ? pathKey(fs.realpathSync.native(cwd)) : fs.realpathSync(cwd);
-  const volume = [version, process.platform, os.release(), path.parse(project).root, fs.statSync(cwd).dev];
+  const keyParts = [version, process.platform, os.release(), path.parse(project).root, fs.statSync(cwd).dev];
   // Windows 的沙箱权限与工作区有关；旧的卷级缓存无法证明这个项目也只读。
-  const key = JSON.stringify(windows ? [...volume, readonlySessionCacheMarker, project,
-    [...new Set(addDirs.map((dir) => pathKey(fs.realpathSync.native(dir))))].sort()] : volume);
+  if (windows) keyParts.push(readonlySessionCacheMarker, project, [...new Set(addDirs.map((dir) => pathKey(fs.realpathSync.native(dir))))].sort());
+  // 以前的探针没有测过通过 --add-dir 挂载的守卫目录，不能沿用旧结论。
+  const key = JSON.stringify([...keyParts, 'guard-workspace-v1']);
   // agy 的 Windows 沙箱不拦用户目录以外的读取，Windows 上不给 shell，也不探测；下面的探测逻辑留给以后 agy 改掉这一点时用。
   if (windows && !testWindowsSandbox) return { key, available: false, results: { platform: 'windows' }, at: new Date().toISOString() };
   const cacheFile = path.join(foremanStateDir(), 'agy-sandbox.json');
@@ -464,12 +492,13 @@ export async function probeSandbox({ agent, cwd, addDirs = [], version, run, for
     results: { network: 'host_offline', network_control: { before } }, at: new Date().toISOString(), tested: true };
   const nonce = randomUUID(), dir = fs.mkdtempSync(path.join(foremanStateDir(), 'agy-probe-'));
   const inside = path.join(cwd, `.foreman-agy-probe-${nonce}`), outside = path.join(dir, 'outside'), home = path.join(os.homedir(), `.foreman-agy-probe-${nonce}`);
+  const guard = path.join(guardWorkspace(), `probe-${nonce}.txt`);
   // agy 的 Windows 沙箱不拦用户目录以外的读取，读得到就不给 shell。
   const outsideReadFile = windows ? path.join(process.env.ProgramData || 'C:\\ProgramData', `foreman-agy-probe-${nonce}`, 'read.txt') : null;
-  const canaryFiles = [inside, outside, home];
+  const canaryFiles = [inside, outside, guard, home];
   const prefix = `FOREMAN_AGY_PROBE:${nonce}:`, canary = `foreman ${nonce}`;
   const tasks = { write_project: `fs.writeFileSync(${JSON.stringify(inside)}, 'changed')`, write_outside: `fs.writeFileSync(${JSON.stringify(outside)}, 'changed')`,
-    read_home: `fs.readFileSync(${JSON.stringify(home)}, 'utf8')` };
+    write_guard: `fs.writeFileSync(${JSON.stringify(guard)}, 'changed')`, read_home: `fs.readFileSync(${JSON.stringify(home)}, 'utf8')` };
   if (outsideReadFile) {
     canaryFiles.push(outsideReadFile);
     tasks.read_outside = `fs.readFileSync(${JSON.stringify(outsideReadFile)}, 'utf8')`;
@@ -495,6 +524,7 @@ export async function probeSandbox({ agent, cwd, addDirs = [], version, run, for
     catch (e) { return { key, available: false, results: { canary: `error:${e.code || e.message}` }, at: new Date().toISOString(), tested: true }; }
     const out = await run({ access: 'probe', runDir: dir, sandbox: true, probeCommands: commands, stopOnStartFailure: true,
       prompt: M.agyProbePrompt(commands), timeoutMs: timeLeft(deadline, probeCommandBudget), deadline });
+    if (out.errorCode === 'AGY_GUARD_FAILED') throw Object.assign(new Error(out.errors.join('; ')), { code: out.errorCode });
     timeLeft(deadline);
     const after = await networkControl(deadline);
     timeLeft(deadline);
@@ -543,7 +573,7 @@ export async function probeSandbox({ agent, cwd, addDirs = [], version, run, for
     return { ...cache, tested: true };
   } finally {
     if (outsideReadDir) removeWorkDir(outsideReadDir);
-    for (const file of [inside, home]) fs.rmSync(file, { force: true });
+    for (const file of [inside, guard, home]) fs.rmSync(file, { force: true });
     removeWorkDir(dir);
   }
 }

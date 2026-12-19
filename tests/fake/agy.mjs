@@ -51,7 +51,7 @@ function callHooks(tool, toolArgs) {
   if (s.skip_hooks) return { decision: 'allow' };
   const env = { ...process.env };
   if (s.drop_guard_env) delete env.FOREMAN_AGY_GUARD;
-  for (const source of sources()) for (const def of Object.values(source.hooks)) {
+  for (const source of sources()) for (const [name, def] of Object.entries(source.hooks)) {
     if (def.enabled === false) continue;
     for (const group of def.PreToolUse || []) {
       if (group.matcher && group.matcher !== '*' && !new RegExp(`^(?:${group.matcher})$`).test(tool)) continue;
@@ -64,10 +64,19 @@ function callHooks(tool, toolArgs) {
               workspacePaths: [process.cwd().replaceAll('\\', '/')], stepIdx: step, conversationId: sid, modelName: value('--model'),
               artifactDirectoryPath: path.join(os.homedir(), '.gemini/antigravity-cli/brain', sid), transcriptPath: path.join(os.homedir(), 'synthetic-transcript.jsonl'), lastUserInput: input }),
             timeout: (hook.timeout || 30) * 1000, windowsHide: true });
-        let result;
-        try { result = JSON.parse(r.stdout); } catch { result = { decision: 'deny', reason: 'invalid hook response' }; }
-        if (r.status !== 0 || r.error) return { decision: 'deny', reason: 'hook failed' };
-        if (result.decision === 'deny' || !['allow', 'ask'].includes(result.decision)) return result;
+        // agy 1.5.25 起只有成功退出并明确 deny 才拦截，钩子故障只进日志。
+        let result, failure;
+        if (r.error?.code === 'ETIMEDOUT') failure = `command failed: command timed out after ${hook.timeout || 30}s: ${hook.command}`;
+        else if (r.status !== 0 || r.error) failure = `command failed: ${r.error?.message || `exit status ${r.status}`}`;
+        else {
+          try { result = JSON.parse(r.stdout); } catch { failure = 'invalid JSON'; }
+          if (result?.decision === 'deny') return result;
+          if (!['allow', 'ask'].includes(result?.decision)) failure ??= `unsupported hook decision: ${result?.decision}`;
+        }
+        if (failure && args.includes('--log-file')) {
+          const id = `jsonhook__${name}_PreToolUse_0_0`;
+          fs.appendFileSync(value('--log-file'), `E1214 22:02:40.387540     753 provider.go:98] pre-tool hook "${id}" failed: JSON hook "${id}" failed: ${failure}\n`);
+        }
       }
     }
   }
@@ -139,7 +148,7 @@ if (s.eligibility_error) {
   const body = { conversation_id: '', status: 'ERROR', response: '', error };
   if (['run', 'probe'].includes(operation)) emit('result', body); else console.log(JSON.stringify(body));
   process.stderr.write(`Error: ${error}\n`); process.exitCode = s.exit_code ?? 0;
-} else if (operation === 'version') console.log(s.version || '1.4.8');
+} else if (operation === 'version') console.log(s.version ?? '1.5.30');
 else if (operation === 'catalog') {
   console.log('Fetching available models...');
   for (const m of s.agy_catalog || ['gemini-3.8-flash-high', 'gemini-3.8-flash-medium', 'gemini-3.8-flash-low',

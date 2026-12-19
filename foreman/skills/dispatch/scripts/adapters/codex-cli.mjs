@@ -195,10 +195,11 @@ const images = {
   },
 };
 
-function runCodex({ agent, args, cwd, prompt, runDir, timeoutMin, stallMin, sessionId, onSession }) {
+function runCodex({ agent, args, cwd, prompt, runDir, timeoutMin, stallMin, sessionId, onSession, needsCommands }) {
   return new Promise((resolve) => {
     const sandbox = args.find((arg) => arg.startsWith('sandbox_mode="'));
-    const enforced = sandbox ? sandbox === 'sandbox_mode="read-only"' : codexConfigValue('sandbox_mode') === 'read-only';
+    // 讨论和审查要靠命令读材料，命令全都起不来时不论沙箱怎么配（包括没配）都不算完成；执行和看图审查不全靠命令，只在只读沙箱下这样判。
+    const enforced = needsCommands || (sandbox ? sandbox === 'sandbox_mode="read-only"' : codexConfigValue('sandbox_mode') === 'read-only');
     const { file, pre } = codexCommand(agent);
     // 追加写：开工前 runner 已经记下了拍快照的事件，不能清掉
     const events = fs.createWriteStream(path.join(runDir, 'events.jsonl'), { flags: 'a' });
@@ -259,10 +260,7 @@ function runCodex({ agent, args, cwd, prompt, runDir, timeoutMin, stallMin, sess
       else if (ev.type === 'item.completed' && ev.item?.type === 'error') out.warnings.push(ev.item.message);
       else if (ev.type === 'item.completed' && ev.item?.type === 'command_execution') {
         out.commands++;
-        if (process.platform === 'win32' && enforced && (ev.item.exit_code >>> 0) === 0xC0000142) {
-          initializationFailures++;
-          out.sandboxError ||= '0xC0000142 (STATUS_DLL_INIT_FAILED)';
-        }
+        if (process.platform === 'win32' && enforced && (ev.item.exit_code >>> 0) === 0xC0000142) initializationFailures++;
         const first = String(ev.item.aggregated_output || '').trim().split(/\r?\n/, 1)[0];
         if (ev.item.exit_code !== 0 && SANDBOX_ERROR.test(first) && !out.sandboxError) out.sandboxError = first.slice(0, 300);
       }
@@ -347,11 +345,14 @@ function runCodex({ agent, args, cwd, prompt, runDir, timeoutMin, stallMin, sess
         out.imageCalls = scanned.calls;
         out.warnings.push(...scanned.warnings);
       }
+      // 只有部分命令没启动起来时，别的命令还能跑，不算沙箱坏了。
+      const noneStarted = initializationFailures > 0 && initializationFailures === out.commands;
+      if (noneStarted) out.sandboxError ||= '0xC0000142 (STATUS_DLL_INIT_FAILED)';
       // 沙箱坏了时 Codex 照样正常结束，只在报告里说命令起不来；提示 Claude 这不是任务本身的问题。
       if (out.sandboxError) out.notes.push(M.codexSandboxFailed(out.sandboxError));
       events.end();
       errLog.end();
-      if (initializationFailures > 0 && initializationFailures === out.commands && code === 0 && !out.cancelled && !out.timedOut) {
+      if (noneStarted && code === 0 && !out.cancelled && !out.timedOut) {
         out.errors.push(M.codexSandboxFailed(out.sandboxError));
         code = 1;
       }
@@ -643,7 +644,7 @@ async function executeCodex(ctx) {
     }
   }
   return execute({ ...ctx, readonly, nativeReview, id, dir, release, args, prompt, expectReport: !nativeReview }, {
-    capabilities, run: runCodex, stats: codexSessionStats,
+    capabilities, run: (options) => runCodex({ ...options, needsCommands: kind !== 'exec' && ctx.reviewTarget !== 'visual' }), stats: codexSessionStats,
     schema: JSON.parse(fs.readFileSync(kind === 'discuss' ? DISCUSS_SCHEMA : kind === 'review' ? REVIEW_SCHEMA : SCHEMA, 'utf8')), validate: validateSchema,
     describe: () => {
       const sandbox = agent.sandbox?.[kind === 'exec' ? 'run' : kind] || null;

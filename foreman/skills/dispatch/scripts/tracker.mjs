@@ -84,16 +84,25 @@ function makeTracker(runDir, cwd, track, { ignored: listIgnored = false } = {}) 
     const large = {};
     const unstable = new Set();
     const confirmed = new Set();
+    // 目标不存在的链接读不到目标，但 git 记的是链接本身，所以看链接自己的信息，不算读不出。
+    const statOf = (file) => {
+      const full = path.join(cwd, file);
+      try { return fs.statSync(full); } catch (e) {
+        const st = fs.lstatSync(full);
+        if (st.isSymbolicLink()) return st;
+        throw e;
+      }
+    };
     const stat = (file) => {
       if (expired()) return null;
-      try { const st = fs.statSync(path.join(cwd, file)); return st.isDirectory() ? null : st; }
+      try { const st = statOf(file); return st.isDirectory() ? null : st; }
       catch { return null; }
     };
     for (let i = 0; i < files.length; i++) {
       if (expired()) { files.slice(i).forEach((f) => unstable.add(f)); break; }
       const f = files[i];
       let st;
-      try { st = fs.statSync(path.join(cwd, f)); } catch { /* 读不到的小文件也要重试，不能静默漏掉 */ }
+      try { st = statOf(f); } catch { /* 读不到的小文件也要重试，不能静默漏掉 */ }
       if (st?.isDirectory()) continue; // 嵌套仓库
       if (st?.size > LARGE_FILE_BYTES) large[f] = `${st.size}:${Math.round(st.mtimeMs)}`;
       else small.push(f);

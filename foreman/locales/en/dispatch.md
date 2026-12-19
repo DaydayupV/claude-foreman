@@ -39,6 +39,8 @@ A request often goes through several stages: settle the approach (**discuss**), 
 | Level 2 `normal` | A few options to compare, but the impact is limited and a wrong choice is easy to change |
 | Level 3 `complex` | All three hold: **complex** (involves the architecture or several modules and shapes the long-term structure, or it's the design of critical logic such as money calculations, data consistency, permissions and security), **uncertain** (no obvious best answer, or key assumptions haven't been checked), **costly to get wrong** (large-scale rework, or it affects the correctness of results) |
 
+If the user would have to choose between options, the approach isn't clear yet: laying options out for the user isn't the user deciding. Give it level 2 or 3 and discuss before asking the user to choose, unless the options are only ordinary implementation details.
+
 Judging something that already exists isn't a discussion: evidence reviews of research conclusions, critiques of a plan or design document already written, and visual checks of screenshots and playback files are all reviews.
 
 **Hands-on work** (by how much judgment it needs and how costly a mistake would be: changing 20 files by mechanically renaming from a list is `simple`, changing the interfaces between modules is `complex`, and a bug with an unknown cause is `complex` even if the fix is a few lines)
