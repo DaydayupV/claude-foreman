@@ -9,7 +9,7 @@ A review judges something that already exists and returns a list of issues (whic
 | `diff` (default) | Code changes | The range of changes the script works out with git; see "How to review" |
 | `files` | Existing files, changed or not, such as a design document already written, a module or a config | The files listed with `--file` |
 | `claims` | Conclusions and their evidence, such as the evidence review before research conclusions are recorded (see `references/research.md`) | The review brief lists the conclusions one by one; the evidence files go in with `--file` |
-| `visual` | Screenshots, playback files, renders, such as the visual check before an animation or page is delivered | The images listed with `--file`; only goes to agents that can read images (`capabilities.reads_images`; for now Codex and agy) |
+| `visual` | Screenshots, playback files, renders, such as the visual check before an animation or page is delivered | The images listed with `--file`; only goes to agents that can read images (`capabilities.reads_images`; for now Codex, agy and CodeBuddy) |
 
 When `resolved_modules.review.<level>` is `"claude code"`, that level gets no outside review; Claude reviews it carefully itself, and handles what it finds as in "After the review".
 

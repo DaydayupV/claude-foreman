@@ -267,7 +267,7 @@ Calls the guard or CodeBuddy blocked are listed in the result's `questions` (`pe
 | Native report format (`native_schema`) | yes | no; prompt plus one repair | no; same | no; same | yes (`--json-schema`) | no; same |
 | Native review (`native_review`) | yes | no | no | no | no | no |
 | Images (`images`) | yes | no | no | no | no | no |
-| Reads images (`reads_images`), which decides who can do a `visual` review | yes (view_image) | no for now (not verified yet) | no for now (not verified yet) | yes (read_file hands the image itself to the model) | no for now (not verified yet) | no |
+| Reads images (`reads_images`), which decides who can do a `visual` review | yes (view_image) | no for now (not verified yet) | no for now (not verified yet) | yes (read_file hands the image itself to the model) | yes (ViewImage; some models, such as deepseek-v4.1-flash, get the image itself, while for others, such as glm-5.3, CodeBuddy has a vision model describe it) | no |
 | Goes online (in discussions and hands-on work; none of them in reviews; not in `capabilities`) | yes, with Codex's own web search | reads web pages (`webfetch`); searches only with a web search provider set up in opencode | no | searches the web; the browser subagent needs remote debugging on in Chrome | yes: `WebSearch` searches, `WebFetch` reads pages | no |
 | How discussions and reviews stay read-only (the result's `readonly`) | `sandbox` (with a `read-only` sandbox) or `audited` | `tools` | `tools` | `tools` | `tools` | `tools` |
 

@@ -29,7 +29,7 @@ const assertGuard = (call, access, cwd, runsDir) => {
   const quote = value => "'" + value.replaceAll('\\', '/').replaceAll("'", "'\\''") + "'";
   const command = [process.execPath, GUARD, access, cwd, runsDir].map(quote).join(' ');
   assert.deepEqual(JSON.parse(argsOf(call, '--settings')), { hooks: {
-    PreToolUse: [{ matcher: 'Read|Glob|Grep|Write|Edit|WebFetch', hooks: [{ type: 'command', command }] }],
+    PreToolUse: [{ matcher: 'Read|ViewImage|Glob|Grep|Write|Edit|WebFetch', hooks: [{ type: 'command', command }] }],
   } });
 };
 let ids = 0;
@@ -46,7 +46,7 @@ test('配置：codebuddy cli 的模型写法、run_access 和执行授权', asyn
   const cfg = output(await h.bridge(['config']));
   assert.equal(cfg.effective.agents.cb.type, 'codebuddy cli');
   assert.equal(cfg.effective.agents.cb.model, 'fake-1');
-  assert.deepEqual(cfg.agents_status.cb.capabilities, { modes: ['review', 'discuss'], isolation: 'tools', reads_code: true, reads_images: false,
+  assert.deepEqual(cfg.agents_status.cb.capabilities, { modes: ['review', 'discuss'], isolation: 'tools', reads_code: true, reads_images: true,
     native_schema: true, native_review: false, images: false, resume: true, command_start_events: false });
   // 写了 run_access 才能进执行格子
   configure(h, { run_access: 'edit' }, (c) => { c.modules.default.run.complex = [{ agent: 'cb' }]; });
@@ -66,7 +66,7 @@ test('讨论：只读工具白名单、MCP 隔离、事件翻译、用量和费�
     { type: 'tool_use', id: 'g1', name: 'Grep', input: { pattern: 'x' } }] });
   const r = output(await h.bridge(taskArgs(h, 'discuss', ['--agent', 'cb']), { env: s.env, input: '议题' }));
   const call = runs(s)[0];
-  assert.equal(argsOf(call, '--tools'), 'Read,Glob,Grep,WebFetch,WebSearch,StructuredOutput');
+  assert.equal(argsOf(call, '--tools'), 'Read,ViewImage,Glob,Grep,WebFetch,WebSearch,StructuredOutput');
   assert.equal(argsOf(call, '--allowedTools'), 'WebFetch,WebSearch');
   assert.ok(call.stdin.includes(M.opencodeDiscussFooter(h.cwd, '', true).split('\n')[2]));
   assert.ok(call.args.includes('--strict-mcp-config'));
@@ -162,7 +162,7 @@ test('审查：补丁材料、只读工具，审查不能续接', async (t) => {
   const s = h.scenario({ last_message: '未发现问题。', no_structured: true });
   const r = output(await h.bridge(['review', '--cwd', h.cwd, '--level', 'normal', '--brief', '-'], { env: s.env, input: '重点检查' }));
   const call = runs(s)[0];
-  assert.equal(argsOf(call, '--tools'), 'Read,Glob,Grep,StructuredOutput');
+  assert.equal(argsOf(call, '--tools'), 'Read,ViewImage,Glob,Grep,StructuredOutput');
   assert.equal(argsOf(call, '--allowedTools'), null);
   assertGuard(call, 'read', h.cwd, h.runs);
   assert.ok(call.stdin.startsWith(M.opencodeReviewPrompt(h.cwd, M.reviewScopeUncommitted)));
@@ -193,8 +193,8 @@ for (const access of ['edit', 'shell']) test(`执行（${access}）：工具白�
     fs.writeFileSync(settings, JSON.stringify({ permissions: { deny: ['Edit(./private/**)'], ask: ['Write(./private/**)'] } }));
   }
   h.initGit();
-  const editTools = ['Read', 'Glob', 'Grep', 'Write', 'Edit', 'WebFetch', 'WebSearch', 'StructuredOutput'];
-  const shellTools = ['Read', 'Glob', 'Grep', 'Write', 'Edit', 'Bash', 'PowerShell', 'WebFetch', 'WebSearch', 'StructuredOutput'];
+  const editTools = ['Read', 'ViewImage', 'Glob', 'Grep', 'Write', 'Edit', 'WebFetch', 'WebSearch', 'StructuredOutput'];
+  const shellTools = ['Read', 'ViewImage', 'Glob', 'Grep', 'Write', 'Edit', 'Bash', 'PowerShell', 'WebFetch', 'WebSearch', 'StructuredOutput'];
   const calls = [
     { type: 'tool_use', id: 'r1', name: 'Read', input: { file_path: 'source.txt' } },
     { type: 'tool_use', id: 'e1', name: 'Edit', input: { file_path: path.join(h.cwd, 'source.txt') } },
@@ -241,10 +241,10 @@ test('Windows：外部 junction 限制讨论、审查和 edit 的搜索，shell 
   fs.mkdirSync(path.join(h.cwd, 'nested'));
   fs.symlinkSync(outside, path.join(h.cwd, 'nested/linkdir'), 'junction');
   const cases = [
-    ['discuss', 'edit', 'Read,WebFetch,WebSearch,StructuredOutput'],
-    ['review', 'edit', 'Read,StructuredOutput'],
-    ['run', 'edit', 'Read,Write,Edit,WebFetch,WebSearch,StructuredOutput'],
-    ['run', 'shell', 'Read,Glob,Grep,Write,Edit,Bash,PowerShell,WebFetch,WebSearch,StructuredOutput'],
+    ['discuss', 'edit', 'Read,ViewImage,WebFetch,WebSearch,StructuredOutput'],
+    ['review', 'edit', 'Read,ViewImage,StructuredOutput'],
+    ['run', 'edit', 'Read,ViewImage,Write,Edit,WebFetch,WebSearch,StructuredOutput'],
+    ['run', 'shell', 'Read,ViewImage,Glob,Grep,Write,Edit,Bash,PowerShell,WebFetch,WebSearch,StructuredOutput'],
   ];
   for (const [mode, access, tools] of cases) {
     configure(h, { run_access: access }, c => { c.modules.default[mode].complex = { agent: 'cb' }; });
@@ -265,12 +265,12 @@ test('Windows：内部 junction 保留搜索，外部 junction 仍可在无 Git 
   const s = h.scenario();
   const discuss = () => h.bridge(taskArgs(h, 'discuss', ['--agent', 'cb']), { env: s.env, input: '合成议题' });
   const r = output(await discuss());
-  assert.equal(argsOf(runs(s)[0], '--tools'), 'Read,Glob,Grep,WebFetch,WebSearch,StructuredOutput');
+  assert.equal(argsOf(runs(s)[0], '--tools'), 'Read,ViewImage,Glob,Grep,WebFetch,WebSearch,StructuredOutput');
   assert.ok(!r.notes.includes(M.codebuddyLinksNoSearch('internal')));
   fs.mkdirSync(path.join(h.home, 'outside'));
   fs.symlinkSync(path.join(h.home, 'outside'), path.join(h.cwd, 'external'), 'junction');
   output(await discuss());
-  assert.equal(argsOf(runs(s)[1], '--tools'), 'Read,WebFetch,WebSearch,StructuredOutput');
+  assert.equal(argsOf(runs(s)[1], '--tools'), 'Read,ViewImage,WebFetch,WebSearch,StructuredOutput');
   assert.ok(runs(s)[1].stdin.endsWith(M.codebuddyFileList('')));
 });
 
@@ -407,7 +407,7 @@ test('执行报告不合格时，同一会话、不给工具修复一次，用�
   const r = output(await h.bridge(taskArgs(h), { env: s.env, input: '任务' }));
   assert.deepEqual(r.report, report);
   const [first, second] = runs(s);
-  assert.equal(argsOf(first, '--tools'), 'Read,Glob,Grep,Write,Edit,WebFetch,WebSearch,StructuredOutput');
+  assert.equal(argsOf(first, '--tools'), 'Read,ViewImage,Glob,Grep,Write,Edit,WebFetch,WebSearch,StructuredOutput');
   assert.equal(argsOf(second, '--tools'), 'StructuredOutput');
   assert.ok(!second.args.includes('--settings'));
   assert.equal(argsOf(second, '--resume'), 'synthetic-codebuddy-session');
@@ -535,6 +535,25 @@ test('显式 bin：npm 无扩展入口和 node shebang 用 node，原生文件�
 });
 
 const fileTool = (tool_name, file_path) => ({ tool_name, tool_input: { file_path } });
+test('codebuddy 能做 visual 审查：提示用 ViewImage 逐图打开，只收图片，看图记成读文件', async (t) => {
+  const h = sandbox(t);
+  configure(h, {}, (c) => { c.modules.default.review.normal = { agent: 'cb' }; });
+  h.write('shot.PNG', Buffer.from([0, 1])); h.write('notes.txt', 'text\n');
+  const visual = (file) => ['review', '--cwd', h.cwd, '--level', 'normal', '--brief', '-', '--target', 'visual', '--file', file];
+  const image = path.join(h.cwd, 'shot.PNG');
+  const s = h.scenario({ tool_calls: [{ type: 'tool_use', id: 'v1', name: 'ViewImage', input: { image_path: image } }] });
+  const r = output(await h.bridge(visual('shot.PNG'), { env: s.env, input: '检查画面' }));
+  const call = runs(s)[0];
+  assert.equal(argsOf(call, '--tools'), 'Read,ViewImage,Glob,Grep,StructuredOutput');
+  assertGuard(call, 'read', h.cwd, h.runs);
+  assert.ok(call.stdin.startsWith(M.codebuddyReviewPromptVisual(h.cwd))); assert.ok(call.stdin.includes('- shot.PNG'));
+  assert.equal(r.review_target, 'visual'); assert.equal(r.review_scope.files_total, 1);
+  const viewed = h.events(r.run_id).find((e) => e.type === 'item.completed' && e.item.command?.startsWith('ViewImage'));
+  assert.equal(viewed.item.category, 'read'); assert.ok(viewed.item.label.includes('shot.PNG'));
+  failed(await h.bridge(visual('notes.txt'), { input: '检查画面' }), M.reviewVisualNotImage('notes.txt'));
+  for (const locale of ['zh', 'en']) assert.ok(MESSAGES[locale].codebuddyReviewPromptVisual('project').includes('ViewImage'));
+});
+
 const OUTSIDE = 'foreman guard: path is outside the project';
 const PROTECTED = 'foreman guard: path is in a protected location (.git, .codebuddy, .claude, an agent config folder outside its skills/, or foreman or CodeBuddy settings)';
 const AMBIGUOUS = 'foreman guard: path has a . or .. segment or a name ending in a dot or space; use a plain path inside the project';
@@ -549,11 +568,11 @@ test('守卫决定表：三档的文件工具权限和歧义路径', (t) => {
   const deny = reason => ({ decision: 'deny', reason });
   const undecided = { decision: null, reason: null };
   for (const mode of ['read', 'edit', 'shell']) {
-    for (const tool of ['Read', 'Glob', 'Grep', 'Write', 'Edit']) {
+    for (const tool of ['Read', 'ViewImage', 'Glob', 'Grep', 'Write', 'Edit']) {
       const search = tool === 'Glob' || tool === 'Grep', write = tool === 'Write' || tool === 'Edit';
       const decide = value => toolDecision(mode, h.cwd, search
         ? { tool_name: tool, tool_input: { path: value, pattern: '**/*.txt' } }
-        : fileTool(tool, value), { runsDir: h.runs });
+        : tool === 'ViewImage' ? { tool_name: tool, tool_input: { image_path: value } } : fileTool(tool, value), { runsDir: h.runs });
       const allowed = !write || mode === 'shell' ? undecided : mode === 'edit' ? { decision: 'allow', reason: 'project-local edit' } : deny(notAllowed);
       assert.deepEqual(decide('nested/new.txt'), allowed);
       assert.deepEqual(decide(outside), deny(write && mode === 'read' ? notAllowed : OUTSIDE));

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { AGENT_DIRS, protectedSegment } from './protected-paths.mjs';
 
 const WINDOWS = process.platform === 'win32';
-const READ_TOOLS = new Set(['Read', 'Glob', 'Grep']);
+const READ_TOOLS = new Set(['Read', 'ViewImage', 'Glob', 'Grep']);
 const WRITE_TOOLS = new Set(['Write', 'Edit']);
 export const PROTECTED_DIRS = new Set(['.git', '.codebuddy', '.claude']);
 const OUTSIDE = 'path is outside the project';
@@ -140,7 +140,7 @@ export function toolDecision(mode, root, event, options) {
     if (!['read', 'edit', 'shell'].includes(mode) || !(writing || READ_TOOLS.has(tool))) return deny('this tool is not allowed in this run');
     if (!path.isAbsolute(root) || !input || typeof input !== 'object' || Array.isArray(input)) return deny(UNRESOLVED);
     const project = path.resolve(root);
-    const value = searching ? input.path ?? project : input.file_path;
+    const value = searching ? input.path ?? project : tool === 'ViewImage' ? input.image_path : input.file_path;
     // Glob's pattern and Grep's glob filter can name files outside the search folder
     // (CodeBuddy's JavaScript search reads whatever its glob matches), so both are checked like paths.
     const pattern = tool === 'Glob' ? input.pattern ?? '' : tool === 'Grep' ? input.glob ?? '' : '';

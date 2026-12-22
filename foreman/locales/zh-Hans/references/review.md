@@ -9,7 +9,7 @@
 | `diff`（默认） | 代码改动 | 脚本用 git 算好的改动范围，见"怎么审" |
 | `files` | 已有的文件，没改过也能审，比如写好的设计文档、某个模块、配置 | `--file` 列出的文件 |
 | `claims` | 结论和证据，比如研究结论落地前的证据审查（见 `references/research.md`） | 审查说明里逐条列出结论，`--file` 附上证据文件 |
-| `visual` | 截图、播放文件、渲染结果，比如动画和页面交付前的视觉检查 | `--file` 列出的图片；只派给能看图的协作方（`capabilities.reads_images`，目前是 Codex 和 agy） |
+| `visual` | 截图、播放文件、渲染结果，比如动画和页面交付前的视觉检查 | `--file` 列出的图片；只派给能看图的协作方（`capabilities.reads_images`，目前是 Codex、agy 和 CodeBuddy） |
 
 `resolved_modules.review.<等级>` 是 `"claude code"` 时，这一级不找外部模型，Claude 自己再仔细审一遍，发现的问题同样按"审查之后"处理。
 
