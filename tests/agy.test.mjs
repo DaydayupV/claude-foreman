@@ -2192,7 +2192,7 @@ test('agy check 六步、models 两列、清理密钥环境以及模型身份和
   const english = await h.bridge(['models', '--format', 'md'], { env: { FOREMAN_LANG: 'en' } });
   assert.ok(english.stdout.includes(`${MESSAGES.en.reportAgyTitle}\n\n| Model | Effort | Context | Configured |`));
   const prices = moduleCall(h, 'prices.mjs', `console.log(JSON.stringify({gemini:x.priceFor('gemini-3.8-flash-high',{input:1000000},x.loadPrices()),opus:x.priceFor('claude-opus-4-6-thinking',{input:1000000},x.loadPrices()),oss:x.priceFor('gpt-oss-120b-medium',{input:1000000,output:1000000},x.loadPrices()),key:x.modelIdentity('claude-opus-4-6-thinking')}));`);
-  assert.ok(prices.gemini > 0); assert.equal(prices.opus, 5); assert.equal(prices.oss, 0.75); assert.equal(prices.key, 'claude-opus-4-6');
+  assert.ok(prices.gemini > 0); assert.equal(prices.opus, 5); assert.equal(prices.oss, 1.04); assert.equal(prices.key, 'claude-opus-4-6');
 });
 
 test('agy check 核对格子覆写的模型，不写 effort 的格子也算', async (t) => {
