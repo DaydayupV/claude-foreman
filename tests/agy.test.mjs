@@ -356,6 +356,8 @@ test('agy 浏览器 MCP 拒绝与用户配置撞名的工具和服务器', (t) =
     write(config, { mcpServers: { [name]: { command: 'synthetic' } } });
     assert.deepEqual(guard(h, p, tool, {}), { decision: 'deny', reason: reason(tool, name) });
   }
+  write(config, { McpServers: { 'chrome-devtools': {} } });
+  assert.deepEqual(guard(h, p, listPages, {}), { decision: 'deny', reason: reason(listPages, 'chrome-devtools') });
   write(config, { mcpServers: { 'synthetic-mcp': { command: 'synthetic' } } });
   assert.deepEqual(guard(h, p, listPages, {}), { decision: 'allow' });
   write(config, { mcpServers: { 'chrome-devtools': { command: 'synthetic' } } });
@@ -364,7 +366,7 @@ test('agy 浏览器 MCP 拒绝与用户配置撞名的工具和服务器', (t) =
     assert.deepEqual(guard(h, p, tool, args), { decision: 'deny', reason: reason(tool, 'chrome-devtools') });
   }
   const unreadable = { decision: 'deny', reason: `foreman guard: ${listPages} is not allowed because agy's mcp_config.json can't be read` };
-  for (const bad of ['{', { mcpServers: 1 }, { mcpServers: null }, '[]']) {
+  for (const bad of ['{', { mcpServers: 1 }, { mcpServers: null }, '[]', '{"mcpServers":{"chrome-devtools":{}},"mcpServers":{}}']) {
     write(config, bad);
     assert.deepEqual(guard(h, p, listPages, {}), unreadable);
   }
@@ -373,6 +375,137 @@ test('agy 浏览器 MCP 拒绝与用户配置撞名的工具和服务器', (t) =
     write(config, empty);
     assert.deepEqual(guard(h, p, listPages, {}), { decision: 'allow' });
   }
+  // 悬空的链接也算文件在：读不到就拒绝。
+  fs.rmSync(config); fs.symlinkSync(path.join(h.home, 'missing-target'), config, 'junction');
+  assert.deepEqual(guard(h, p, listPages, {}), unreadable);
+});
+
+const pluginMcpDenied = (tool, plugin, server, file) => ({ decision: 'deny',
+  reason: `foreman guard: ${tool} may belong to the MCP server ${server} of the agy plugin ${plugin} (${file}), which agy tasks may not use` });
+
+for (const key of ['MCPSERVERS', 'mcpservers', 'mcp\u017Fervers']) test(`agy 浏览器 MCP 识别插件配置里的 ${key}`, (t) => {
+  const h = sandbox(t), p = policy(h, { web: true }), tool = 'call_mcp_tool';
+  const file = write(path.join(globalDir(h), 'plugins/chrome/mcp_config.json'), { [key]: { devtools: {} } });
+  const args = { ServerName: 'chrome_devtools', ToolName: 'list_pages', Arguments: {} };
+  assert.deepEqual(guard(h, p, tool, args), pluginMcpDenied(tool, 'chrome', 'devtools', file));
+});
+
+test('agy 浏览器 MCP 识别插件配置的 BOM 和 mcpServers 写法，拒绝重名键、注释和末尾逗号', (t) => {
+  const h = sandbox(t), p = policy(h, { web: true }), tool = 'mcp_chrome_devtools_list_pages';
+  const file = path.join(globalDir(h), 'plugins/chrome/mcp_config.json');
+  for (const bad of [
+    '{"mcpServers":{"devtools":{}},"mcpServers":{}}', { mcpServers: { devtools: {} }, MCPSERVERS: {} },
+    '{"mcpServers":{"srv":{"command":"a","command":"b"}}}', '{// comment\n"mcpServers":{}}', '{"mcpServers":{},}',
+  ]) {
+    write(file, bad);
+    assert.deepEqual(guard(h, p, tool, {}), { decision: 'deny',
+      reason: `foreman guard: ${tool} is not allowed because agy's plugin config ${file} can't be read` });
+  }
+  for (const config of ['\uFEFF{"mcpServers":{"srv":{}}}', { mcp_servers: { devtools: {} } }]) {
+    write(file, config);
+    assert.deepEqual(guard(h, p, tool, {}), { decision: 'allow' });
+  }
+  write(file, '\uFEFF{"mcpServers":{"devtools":{}}}');
+  assert.deepEqual(guard(h, p, tool, {}), pluginMcpDenied(tool, 'chrome', 'devtools', file));
+});
+
+test('agy 浏览器 MCP 拒绝与插件撞名的通用入口和预载工具', (t) => {
+  const h = sandbox(t), p = policy(h, { web: true }), ServerName = 'chrome_devtools';
+  const file = write(path.join(globalDir(h), 'plugins/chrome/mcp_config.json'), { mcpServers: { devtools: {} } });
+  for (const [tool, args] of [
+    ['call_mcp_tool', { ServerName, ToolName: 'list_pages', Arguments: {} }],
+    ['list_resources', { ServerName }],
+    ['read_resource', { ServerName, Uri: 'https://example.invalid/' }],
+    ['mcp_chrome_devtools_list_pages', {}],
+  ]) assert.deepEqual(guard(h, p, tool, args), pluginMcpDenied(tool, 'chrome', 'devtools', file));
+});
+
+test('agy 浏览器 MCP 按插件文件夹名和服务器名规整后的注册名查撞名', (t) => {
+  for (const [plugin, server, tool, args] of [
+    ['Chrome', 'DevTools', 'call_mcp_tool', { ServerName: 'chrome_devtools', ToolName: 'list_pages', Arguments: {} }],
+    ['chrome', 'devtools-x', 'mcp_chrome_devtools_x_list_pages', {}],
+  ]) {
+    const h = sandbox(t), dir = path.join(globalDir(h), 'plugins', plugin);
+    write(path.join(dir, 'plugin.json'), { name: 'manifest-y' });
+    const file = write(path.join(dir, 'mcp_config.json'), { mcpServers: { [server]: {} } });
+    assert.deepEqual(guard(h, policy(h, { web: true }), tool, args), pluginMcpDenied(tool, plugin, server, file));
+  }
+});
+
+test('agy 浏览器 MCP 放行内置工具，区分 chrome-devtools-plugin 自带的服务器', (t) => {
+  const h = sandbox(t), p = policy(h, { web: true }), plugins = path.join(globalDir(h), 'plugins');
+  const dir = path.join(plugins, 'chrome-devtools-plugin'), file = path.join(dir, 'mcp_config.json');
+  const args = { ServerName: 'chrome_devtools', ToolName: 'list_pages', Arguments: {} };
+  for (const [target, config] of [
+    [path.join(dir, 'plugin.json'), { name: 'chrome-devtools-plugin' }],
+    [file, { mcpServers: { 'chrome-devtools': {} } }],
+    [path.join(plugins, 'synthetic-plugin/mcp_config.json'), { mcpServers: { srv: {} } }],
+  ]) {
+    write(target, config);
+    assert.deepEqual(guard(h, p, 'mcp_chrome_devtools_list_pages', {}), { decision: 'allow' });
+    assert.deepEqual(guard(h, p, 'call_mcp_tool', args), { decision: 'allow' });
+  }
+  const tool = 'mcp_chrome_devtools_plugin_chrome_devtools_list_pages';
+  assert.deepEqual(guard(h, p, tool, {}), pluginMcpDenied(tool, 'chrome-devtools-plugin', 'chrome-devtools', file));
+});
+
+test('agy 浏览器 MCP 拒绝读不懂的插件配置，放行空白文件，坏配置不影响 read_file', (t) => {
+  const h = sandbox(t), p = policy(h, { web: true }), tool = 'mcp_chrome_devtools_list_pages';
+  const mcp = path.join(globalDir(h), 'plugins/synthetic-plugin/mcp_config.json'), config = path.join(globalDir(h), 'plugins.json');
+  const unreadable = (file) => ({ decision: 'deny', reason: `foreman guard: ${tool} is not allowed because agy's plugin config ${file} can't be read` });
+  const dotted = path.dirname(write(path.join(h.home, 'extra/chrome/mcp_config.json'), { mcpServers: { devtools: {} } }));
+  for (const [file, cases] of [
+    [mcp, ['{', { mcpServers: [] }]],
+    // Windows 上不带盘符的路径和网络共享也算说不准，而且不去访问。
+    // 带 . 或 .. 段的路径：插件名取最后一段，写成 chrome/. 会算成 "."，漏掉里面撞名的服务器。
+    [config, ['{', { entries: {} }, { entries: [{ path: 'relative' }] }, { inherits: [null] },
+      { entries: [{ path: `${dotted}/.` }] }, { entries: [{ path: `${path.dirname(dotted)}/x/../chrome` }] }, { inherits: [{ path: `${path.dirname(dotted)}/./plugins.json` }] },
+      ...(process.platform === 'win32' ? [{ entries: [{ path: '/rooted' }] }, { inherits: [{ path: '//synthetic-host/share/plugins.json' }] }] : [])]],
+  ]) {
+    for (const bad of cases) {
+      write(file, bad);
+      assert.deepEqual(guard(h, p, tool, {}), unreadable(file));
+    }
+    write(file, ' \n');
+    assert.deepEqual(guard(h, p, tool, {}), { decision: 'allow' });
+  }
+  // 不是普通文件（这里用目录，命名管道同理）算读不懂。
+  const special = path.join(globalDir(h), 'plugins/a-special/mcp_config.json');
+  fs.mkdirSync(special, { recursive: true });
+  assert.deepEqual(guard(h, p, tool, {}), unreadable(special));
+  fs.rmSync(path.dirname(special), { recursive: true });
+  write(config, '{');
+  assert.deepEqual(guard(h, p, 'read_file', { Path: h.write('source.txt', 'synthetic') }), { decision: 'allow' });
+});
+
+test('agy 浏览器 MCP 检查 plugins.json 指定的目录及下一级，支持继承和主目录写法', (t) => {
+  const h = sandbox(t), p = policy(h, { web: true }), tool = 'mcp_chrome_devtools_list_pages';
+  const config = path.join(globalDir(h), 'plugins.json'), outside = sandbox(t).cwd;
+  const file = write(path.join(outside, 'chrome/mcp_config.json'), { mcpServers: { devtools: {} } });
+  const entries = [{ path: outside }];
+  const inherited = write(path.join(h.home, 'inherited.json'), { entries, inherits: [{ path: config }] });
+  for (const data of [{ entries }, { Entries: [{ Path: outside }] }, { entries: [{ path: path.dirname(file) }] },
+    { inherits: [{ path: inherited }] }, { Inherits: [{ Path: inherited }] },
+    { inherits: [{ path: '~/inherited.json' }] }, ...(process.platform === 'win32' ? [{ inherits: [{ path: '~\\inherited.json' }] }] : [])]) {
+    write(config, data);
+    assert.deepEqual(guard(h, p, tool, {}), pluginMcpDenied(tool, 'chrome', 'devtools', file));
+  }
+  // ~\\ 只在 Windows 上是主目录的写法，别的系统上是相对路径，算说不准。
+  if (process.platform !== 'win32') {
+    write(config, { inherits: [{ path: '~\\inherited.json' }] });
+    assert.deepEqual(guard(h, p, tool, {}), { decision: 'deny', reason: `foreman guard: ${tool} is not allowed because agy's plugin config ${config} can't be read` });
+  }
+});
+
+test('agy 浏览器 MCP 插件配置按路径去重，累计超过 16 个文件时拒绝', (t) => {
+  const h = sandbox(t), p = policy(h, { web: true }), tool = 'mcp_chrome_devtools_list_pages';
+  const config = path.join(globalDir(h), 'plugins.json');
+  const inherits = Array.from({ length: 16 }, (_, i) => ({ path: write(path.join(h.home, `plugins-${i}.json`), {}) }));
+  write(config, { inherits: [...inherits.slice(0, 15), inherits[0]] });
+  assert.deepEqual(guard(h, p, tool, {}), { decision: 'allow' });
+  write(config, { inherits });
+  assert.deepEqual(guard(h, p, tool, {}), { decision: 'deny',
+    reason: `foreman guard: ${tool} is not allowed because agy's plugin config ${inherits[15].path} can't be read` });
 });
 
 test('agy 守卫执行两档只写项目，附加目录只读并按真实路径拦截受保护位置', (t) => {
@@ -1022,9 +1155,22 @@ test('agy 自检严格校验全局和专用 JSON、事件、matcher、timeout、
 test('agy 自检在锁中刷新哈希、空目录核对插件钩子，并提示全局 MCP 和 skills', async (t) => {
   const h = sandbox(t); configure(h); await install(h);
   write(path.join(guardDir(h), 'foreman-agy-guard.cmd'), 'tampered'); h.write('.agents/skills.json', {});
-  write(path.join(globalDir(h), 'mcp_config.json'), { mcpServers: { global: { command: 'fake' }, disabled: { disabled: true } } });
+  write(path.join(globalDir(h), 'mcp_config.json'), '\uFEFF' + JSON.stringify({ McpServers: { global: { command: 'fake' }, disabled: { disabled: true } } }));
+  write(path.join(globalDir(h), 'plugins/synthetic-plugin/mcp_config.json'), { MCPServers: { srv: {}, off: { disabled: true }, hidden: { enabled: false } } });
+  write(path.join(globalDir(h), 'plugins.json'), { Inherits: [{ Path: '~/inherited.json' }] });
+  const inherited = write(path.join(h.home, 'inherited.json'), { entries: [{ path: '~/extra' }, { path: 'relative' }] });
+  const broken = write(path.join(h.home, 'extra/broken/mcp_config.json'), '{');
+  const duplicate = write(path.join(h.home, 'extra/duplicate/mcp_config.json'), '{"mcpServers":{"srv":{}},"mcpServers":{}}');
   const r = output(await run(h)); assert.equal(r.status, 'done');
   assert.ok(r.notes.includes(M.agyGuardRewritten)); assert.ok(r.notes.includes(M.agyGlobalMcp('global'))); assert.ok(r.notes.some((n) => n.includes('skills.json')));
+  // 插件的条目全列（守卫把停用的也算进撞名检查），全局部分照旧不列停用的。
+  assert.ok(r.notes.includes(M.agyPluginMcp('synthetic-plugin_srv, synthetic-plugin_off, synthetic-plugin_hidden')));
+  for (const file of [broken, inherited, duplicate]) assert.ok(r.notes.includes(M.agyMcpUnreadable(file)), file);
+  const globalMcp = write(path.join(globalDir(h), 'mcp_config.json'), '{"mcpServers":{},"mcpServers":{}}');
+  assert.ok(output(await run(h)).notes.includes(M.agyMcpUnreadable(globalMcp)));
+  fs.rmSync(globalMcp); fs.symlinkSync(path.join(h.home, 'missing-target'), globalMcp, 'junction');
+  assert.ok(output(await run(h)).notes.includes(M.agyMcpUnreadable(globalMcp)));
+  fs.rmSync(globalMcp);
   assert.equal(output(await h.bridge(['agy-guard', 'status'])).valid, true);
   assert.ok(h.calls().filter((c) => c.operation === 'hooks').every((c) => c.cwd !== h.cwd && fs.existsSync(c.cwd) === false));
   h.scenario({ plugin_hooks: { plugin: { Stop: [{ command: 'echo' }] } } });

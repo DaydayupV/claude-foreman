@@ -207,11 +207,13 @@ opencode 自己只按字面路径判断写到哪里，所以执行档注入的�
   - 浏览器子 agent（`invoke_subagent` 的 `browser` 类型）和它要用的 chrome_devtools 工具、`send_message`、`schedule`、`manage_subagents`。浏览器子 agent 经 Chrome 的远程调试操作用户自己正在用的 Chrome，带着用户的登录状态；Chrome 没开远程调试（`chrome://inspect/#remote-debugging`）时连不上；
   - 参数按名字检查（任意层级）：名字里带 `path` 或 `file` 的拒绝（截图存盘、上传文件这类），名字里带 `url` 或 `uri` 的必须是 http/https 网址（`file:///` 这类地址能借浏览器读本机文件）。这样项目文件仍然只读、执行的写入范围不变；但浏览器本身守卫管不住：它下载的文件会落到 Chrome 的下载目录，它能读用户已经打开的标签页（包括本机文件），也能带着用户的登录操作网站、本机服务和内网系统；
   - 名字可能来自用户自己配的 MCP 服务器的工具一律拒绝：agy 预载工具的名字是 `mcp_<服务器>_<工具>`，`~/.gemini/config/mcp_config.json` 里有服务器名和它撞上（比如名叫 `chrome-devtools`）时，浏览器的这类工具不放行；这个文件读不了时也不放行；
-  - 别的子 agent 类型、用户自己配的 MCP 服务器和 `ask_question` 照旧拒绝；
+  - agy 插件自带的 MCP 服务器同样算：它的名字是 `<插件文件夹名>_<服务器名>`（文件夹 `chrome` 里名叫 `devtools` 的服务器就成了 `chrome_devtools`，和内置的浏览器服务同名）。守卫读 `~/.gemini/config/plugins/` 下每个插件的 `mcp_config.json`，以及全局 `plugins.json` 登记的文件夹里的插件，名字撞上时这类工具不放行；这些文件读不懂，或者 `plugins.json` 里写的是相对路径、带 `.` 或 `..` 段的路径、网络共享时也不放行。只是装了带 MCP 服务器的插件、名字没撞上的，浏览器工具照常能用；
+  - 守卫只认标准 JSON：上面这些文件（全局和插件的 `mcp_config.json`、`plugins.json`）里有注释、末尾逗号或重复的键时，agy 自己读得了，守卫按读不懂处理，这类工具不放行；派出前的提示会写明是哪个文件；
+  - 别的子 agent 类型、用户自己配的和插件自带的 MCP 服务器、`ask_question` 照旧拒绝；
 - 执行时按 `run_access` 放行，和 pi 的两档相同，不用沙箱（各平台一样，Windows 也支持）：`edit` 再放行写文件，只能写项目目录里的文件（`--add-dir` 给的目录只能读，在项目里面的也一样），不能运行命令，任务说明末尾附上 `git ls-files` 的清单；`shell` 再放行运行命令，**没有系统沙箱**，命令能碰到整台机器、也能联网，只靠任务说明约束。两档都不许写项目里的 `.git`、`.claude`、`.gemini`、`.agents`、`.agent`、`_agents`、`_agent` 目录（不分大小写，写法本身和真实路径都查；这些目录是链接、`.git` 是写着 `gitdir:` 的文件时，指向的目录也不许写）：写这些目录等于改 git、Claude Code 或 agy 的配置和钩子。`.agents` 这四种目录的例外和 opencode 一节相同：只有 `skills/` 下的文件能写；项目根上这几种目录里 `skills/` 以外的链接，落点在项目里的也不许写。有其他硬链接的文件不许写：写一个会同时改到另一个路径。agy 的设置目录、foreman 的状态目录和运行记录也不许写，哪怕它们在项目里。写入路径带 `.` 或 `..` 段、Windows 上有段名以点或空格结尾时，拿不准实际写到哪里，一律拒绝；指向项目外网络共享的路径在访问之前就拒绝。项目目录包含主目录下的 `.gemini` 或 `.claude`（比如项目目录就是主目录），或者本身就在 agy 的设置、foreman 的状态目录或运行记录里面时，不派执行任务。上网和浏览器工具和讨论时一样放行；
 - 插件升级后，守卫文件和插件里的不一致时，下一次派 agy 或运行 `check` 会自动换成新版（专用的 `hooks.json` 不动），不用重装；有别的 agy 任务正在运行时这次不换、也不派（报错写明是哪些任务），等它们结束再派；
 - 启动前去掉密钥类环境变量（只留 agy 自己登录可能用到的 `GEMINI_API_KEY`）；运行期间在 foreman 状态目录写启动标记，安装和卸载守卫要等这些运行结束；守卫的每次决定记在 `run_dir` 的 `agy-guard.jsonl`，用了工具却没有决定记录的一轮判失败。agy 1.5.25 起钩子出错（超时、崩溃、输出不合法）会放行工具，所以守卫自己 8 秒内判断不完就拒绝，启动器在守卫出错时也回答拒绝；agy 日志里出现守卫钩子出错的记录时，这一轮判失败，回复不采用；
-- 用户自己的 GEMINI.md、skill 照常加载，全局 MCP 服务器会启动但工具被拒绝；会话出现在 agy 的历史里。
+- 用户自己的 GEMINI.md、skill 照常加载，全局 MCP 服务器和插件自带的 MCP 服务器会启动但工具被拒绝；会话出现在 agy 的历史里。
 
 **`type: "codebuddy cli"`**（本机的 CodeBuddy CLI，即腾讯云代码助手，npm 包 `@tencent-ai/codebuddy-code`，命令 `codebuddy` / `cbc`）
 

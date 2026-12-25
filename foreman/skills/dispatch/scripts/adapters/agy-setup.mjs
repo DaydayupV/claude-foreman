@@ -332,15 +332,61 @@ export async function preflightAgy(policy, deadline) {
 }
 function globalMcpNotes() {
   const notes = [];
+  // missing：哪些错误码算文件不存在。守卫对各个文件的认法不一样，这里照着来；返回 null 表示读不懂。
+  const readConfig = (file, missing = ['ENOENT']) => {
+    try {
+      // 命名管道这类特殊文件一读就可能卡住，不是普通文件算读不懂。
+      if (!fs.statSync(file).isFile()) return null;
+      const text = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
+      return text.trim() ? strictJson(text) : {};
+    } catch (e) { return missing.includes(e.code) ? {} : null; }
+  };
+  const field = (obj, name, missing) => {
+    if (!object(obj)) return null;
+    const keys = Object.keys(obj).filter((key) => key.toUpperCase().toLowerCase() === name);
+    return keys.length > 1 ? null : keys.length ? obj[keys[0]] : missing;
+  };
+  const serverNames = (file, missing, all = false) => {
+    const servers = field(readConfig(file, missing), 'mcpservers', {});
+    if (!object(servers)) return null;
+    // 全局部分照旧不列停用的条目。插件部分全列：守卫把它们都算进撞名检查，实测 agy 也照样启动写了 disabled 的条目。
+    return Object.keys(servers).filter((k) => all || field(servers[k], 'disabled') !== true && field(servers[k], 'enabled') !== false);
+  };
   const mcp = path.join(globalConfigDir(), 'mcp_config.json');
-  // 全局 MCP 只做提示（第 3.4 节）：agy 自己会留一个空文件，读不懂时也只提示、不拦派出。
-  const text = fs.existsSync(mcp) ? fs.readFileSync(mcp, 'utf8') : '';
-  if (text.trim()) {
-    let data = null;
-    try { data = JSON.parse(text); } catch { notes.push(M.agyGlobalMcp(mcp)); }
-    const servers = Object.entries(data?.mcpServers || {}).filter(([, v]) => v?.disabled !== true && v?.enabled !== false).map(([k]) => k);
-    if (servers.length) notes.push(M.agyGlobalMcp(servers.join(', ')));
+  // 全局 MCP 只做提示（第 3.4 节）：agy 自己会留一个空文件，读不懂时也只提示、不拦派出（守卫那边会拒绝 MCP 工具，提示里写明）。
+  // 和守卫一样先看文件在不在：悬空的链接也算在，在就必须读得懂。
+  const servers = fs.lstatSync(mcp, { throwIfNoEntry: false }) ? serverNames(mcp, []) : [];
+  if (!servers) notes.push(M.agyMcpUnreadable(mcp));
+  else if (servers.length) notes.push(M.agyGlobalMcp(servers.join(', ')));
+  // 插件位置的规则要和守卫的 pluginMcpServers 保持一致：守卫会因为读不懂而拒绝的情况，这里都提示出来，但不拦派出。
+  const files = new Set([path.join(globalConfigDir(), 'plugins.json')]), dirs = new Set(), unreadable = new Set(), names = [];
+  for (const file of files) {
+    const config = readConfig(file);
+    for (const [key, targets] of [['entries', dirs], ['inherits', files]]) {
+      const list = field(config, key, []);
+      if (!Array.isArray(list)) { unreadable.add(file); continue; }
+      for (const item of list) {
+        const raw = field(item, 'path');
+        if (typeof raw !== 'string' || !raw) { unreadable.add(file); continue; }
+        const p = (windows ? /^~(?:[\\/]|$)/ : /^~(?:\/|$)/).test(raw) ? path.join(os.homedir(), raw.slice(2)) : raw;
+        if (raw.split(/[\\/]+/).some((part) => part === '.' || part === '..')
+          || !(windows ? /^[a-z]:[\\/]/i.test(p) : path.isAbsolute(p))) { unreadable.add(file); continue; }
+        if (targets === files && files.size === 16 && !files.has(p)) unreadable.add(p);
+        else targets.add(p);
+      }
+    }
   }
+  for (const dir of [path.join(globalConfigDir(), 'plugins'), ...dirs]) {
+    try { for (const name of fs.readdirSync(dir)) dirs.add(path.join(dir, name)); }
+    catch (e) { if (e.code !== 'ENOENT') unreadable.add(dir); }
+  }
+  for (const dir of dirs) {
+    const file = path.join(dir, 'mcp_config.json'), list = serverNames(file, ['ENOENT', 'ENOTDIR'], true);
+    if (!list) { unreadable.add(file); continue; }
+    for (const name of list) names.push(`${path.basename(dir)}_${name}`);
+  }
+  for (const file of unreadable) notes.push(M.agyMcpUnreadable(file));
+  if (names.length) notes.push(M.agyPluginMcp(names.join(', ')));
   return notes;
 }
 // 会话设置会替换全局 deny 数组，先从 agy 读取当前生效的全局规则。

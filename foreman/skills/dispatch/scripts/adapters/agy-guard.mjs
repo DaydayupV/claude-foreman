@@ -1,4 +1,4 @@
-// foreman 1.2.0 的 agy 守卫；正文 sha256: a23460740bcb2d95088fba41a1af2e62914c3e8eda5c8ab8f3918a78ac60c866
+// foreman 1.2.0 的 agy 守卫；正文 sha256: 78106f682562f6132a9402a92d4abc4fe17daceed2136643209700d0c12c4b9d
 // 只依赖 Node 内置模块，复制到用户目录后仍可独立运行。
 import fs from 'node:fs';
 import os from 'node:os';
@@ -169,29 +169,104 @@ function agyPath(value) {
   return p;
 }
 const mcpName = (name) => name.toLowerCase().replace(/[^a-z0-9]/g, '_');
+// 2026-12-25 在 Windows 的 agy 1.6.3 实测：键名不分大小写，重复的键会合并，也认 BOM、注释和末尾逗号。
+// 守卫照着认 BOM 和不分大小写的键。JSON.parse 只保留最后一个重名键，也读不了注释和末尾逗号，
+// 这些情况都算读不懂，重复键的检查和 agy-setup.mjs 的 strictJson 一致。
+function agyJson(file) {
+  // 命名管道这类特殊文件一读就可能卡住，不是普通文件算读不懂。
+  if (!fs.statSync(file).isFile()) throw new Error(file);
+  const text = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
+  if (!text.trim()) return {};
+  const value = JSON.parse(text), stack = [];
+  if (!object(value)) throw new Error(file);
+  for (const [token] of text.matchAll(/"(?:\\.|[^"\\])*"|[{}\[\]:,]/g)) {
+    if (token === '{' || token === '[') stack.push({ keys: token === '{' ? new Set() : null, key: true });
+    else if (token === '}' || token === ']') stack.pop();
+    else if (token === ',') { if (stack.at(-1)) stack.at(-1).key = true; }
+    else if (token.startsWith('"') && stack.at(-1)?.keys && stack.at(-1).key) {
+      const frame = stack.at(-1), key = JSON.parse(token);
+      if (frame.keys.has(key)) throw new Error(file);
+      frame.keys.add(key); frame.key = false;
+    }
+  }
+  return value;
+}
+function field(obj, name, file) {
+  const keys = Object.keys(obj).filter((key) => key.toUpperCase().toLowerCase() === name);
+  if (keys.length > 1) throw new Error(file);
+  return keys.length ? obj[keys[0]] : undefined;
+}
+function mcpServerNames(file) {
+  const servers = field(agyJson(file), 'mcpservers', file);
+  if (servers === undefined) return [];
+  if (!object(servers)) throw new Error(file);
+  return Object.keys(servers);
+}
+function pluginMcpServers() {
+  const root = path.join(os.homedir(), '.gemini', 'config');
+  const files = new Set([path.join(root, 'plugins.json')]), dirs = new Set(), servers = [];
+  for (const file of files) {
+    let config;
+    try { config = agyJson(file); } catch (e) {
+      if (e.code === 'ENOENT') continue;
+      throw new Error(file);
+    }
+    for (const key of ['entries', 'inherits']) {
+      const list = field(config, key, file);
+      if (list === undefined) continue;
+      if (!Array.isArray(list)) throw new Error(file);
+      for (const item of list) {
+        const raw = object(item) && field(item, 'path', file);
+        if (typeof raw !== 'string' || !raw) throw new Error(file);
+        // ~\ 只在 Windows 上算主目录的写法，别的系统上它是一个相对路径。
+        const p = (process.platform === 'win32' ? /^~(?:[\\/]|$)/ : /^~(?:\/|$)/).test(raw) ? path.join(os.homedir(), raw.slice(2)) : raw;
+        // agy 按工作区解析相对路径，守卫不能确定它实际加载了哪个插件。带 . 或 .. 段的也算说不准：插件名取路径的最后一段，
+        // 路径经过链接时系统和 path.join 对 .. 的算法也不一样。Windows 上只认带盘符的路径：不带盘符的 /x 落在哪个盘取决于
+        // 进程的当前目录，守卫和 agy 的当前目录不同；写成网络共享的路径不去访问（经链接指过去的这里查不出来）。
+        if (raw.split(/[\\/]+/).some((part) => part === '.' || part === '..')
+          || !(process.platform === 'win32' ? /^[a-z]:[\\/]/i.test(p) : path.isAbsolute(p))) throw new Error(file);
+        (key === 'entries' ? dirs : files).add(p);
+        if (files.size > 16) throw new Error(p);
+      }
+    }
+  }
+  // entries 指向的目录本身也算插件，和默认的 plugins 目录一样只再展开一层。
+  for (const dir of [path.join(root, 'plugins'), ...dirs]) {
+    try { for (const name of fs.readdirSync(dir)) dirs.add(path.join(dir, name)); }
+    catch (e) { if (e.code !== 'ENOENT') throw new Error(dir); }
+  }
+  for (const dir of dirs) {
+    const plugin = path.basename(dir), file = path.join(dir, 'mcp_config.json');
+    try {
+      for (const server of mcpServerNames(file)) servers.push({ plugin, server, file });
+    } catch (e) {
+      if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') throw new Error(file);
+    }
+  }
+  return servers;
+}
 // 用户服务器规整后的名称可能与内置服务撞名，预载工具的前缀也可能来自较短的服务器名。
 function mcpConfigError(tool, serverName) {
-  const unreadable = `${tool} is not allowed because agy's mcp_config.json can't be read`;
-  let config;
+  const preloaded = tool.startsWith('mcp_') ? mcpName(tool) : '';
+  const requested = typeof serverName === 'string' ? mcpName(serverName) : undefined;
+  const matches = (candidate) => {
+    const normalized = mcpName(candidate);
+    return preloaded ? preloaded.startsWith(`mcp_${normalized}_`) : normalized === requested;
+  };
   try {
     const file = path.join(os.homedir(), '.gemini', 'config', 'mcp_config.json');
-    if (!fs.lstatSync(file, { throwIfNoEntry: false })) return;
-    // agy 自己会留一个空文件；空文件和不写 mcpServers 都等于没有用户服务器。
-    const text = fs.readFileSync(file, 'utf8');
-    if (!text.trim()) return;
-    config = JSON.parse(text);
+    const name = fs.lstatSync(file, { throwIfNoEntry: false }) ? mcpServerNames(file).find(matches) : undefined;
+    if (name !== undefined) return `${tool} may belong to the MCP server ${name} configured in agy's mcp_config.json, which agy tasks may not use`;
   } catch {
-    return unreadable;
+    return `${tool} is not allowed because agy's mcp_config.json can't be read`;
   }
-  const servers = !object(config) ? null : Object.hasOwn(config, 'mcpServers') ? config.mcpServers : {};
-  if (!object(servers)) return unreadable;
-  const preloaded = tool.startsWith('mcp_') ? mcpName(tool) : '';
-  const server = typeof serverName === 'string' ? mcpName(serverName) : undefined;
-  const name = Object.keys(servers).find((candidate) => {
-    const normalized = mcpName(candidate);
-    return preloaded ? preloaded.startsWith(`mcp_${normalized}_`) : normalized === server;
-  });
-  if (name !== undefined) return `${tool} may belong to the MCP server ${name} configured in agy's mcp_config.json, which agy tasks may not use`;
+  try {
+    // 2026-12-25 在 Windows 的 agy 1.6.3 实测：注册名是插件文件夹名加下划线和服务器名，与清单里的 name 无关。
+    for (const { plugin, server, file } of pluginMcpServers())
+      if (matches(`${plugin}_${server}`)) return `${tool} may belong to the MCP server ${server} of the agy plugin ${plugin} (${file}), which agy tasks may not use`;
+  } catch (e) {
+    return `${tool} is not allowed because agy's plugin config ${e.message} can't be read`;
+  }
 }
 // 网址要能解析出 http 或 https 协议和主机名，光有前缀（比如 "https://"）不算。
 const httpUrl = (value) => {

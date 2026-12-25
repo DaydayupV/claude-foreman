@@ -111,7 +111,7 @@
 2. **解析全局 hooks.json**：直接读文件，必须恰好有一个 `foreman-guard` 条目，`enabled` 不为 false，事件、`matcher`、`timeout`、命令和 3.1 写的完全一致。别的任何条目，不论什么事件都拒绝派出，并列出它们：其他事件的钩子也能执行命令、改文件，同样会破坏只读保证。
 3. **核对启动器和脚本**：哈希和插件内的副本一致，不一致就在锁内刷新后再核对一次；启动器里写的 node 路径存在。插件升级、守卫正文变了的时候也走这一步，所以用户不用重装守卫；有别的 agy 任务在运行时不刷新，这次不派。
 4. **列出插件钩子**：在一个空的临时目录里跑 `agy -p "/hooks" --output-format json`，这样只会列出全局和插件来源（实测插件钩子会连同来源路径一起列出；这样跑不留会话）。除了 `foreman-guard` 还有别的条目就拒绝派出。在项目目录里跑会加载项目配置，所以不在那里跑。
-5. **用户的全局 MCP**：`~/.gemini/config/mcp_config.json` 里有启用的服务器时，在结果里提示：这些服务器会随 agy 启动，它们的工具会被守卫拒绝，但启动本身不受守卫限制。这和用户平时使用 agy 的情况相同，不拒绝派出。
+5. **用户的全局 MCP**：`~/.gemini/config/mcp_config.json` 里有启用的服务器时，在结果里提示：这些服务器会随 agy 启动，它们的工具会被守卫拒绝，但启动本身不受守卫限制。这和用户平时使用 agy 的情况相同，不拒绝派出。全局插件自带的 MCP 服务器另有一条同样的提示（第 14 节）。
 
 自检失败时不启动 agy，结果标为 `failed`，给出原因和修复办法。
 
@@ -126,7 +126,7 @@
 - 守卫的决定记录（`agy-guard.jsonl`）里，`run_command` 一条带上完整的命令行（`command`）：stream-json 会把 `CommandLine` 截到约 512 个字符，验收时以这里为准。
 - shell 档的命令不受这些限制（和 pi 的 shell 档相同），文档里写明。
 - 2026-11-25 的 3 级审查（计划 `20261125-140515-3iin`）确认、这次没改的已知限制：项目里早就有的、指向网络共享的链接，守卫解析时会先访问它；POSIX 上受保护链接或 `gitdir:` 的目标先经过链接再经过 `..` 时，守卫先按字面合并 `..`，和系统的解析顺序不同；区分大小写的文件系统上，根目录的受保护入口写成 `.AGENTS` 这类大小写时不登记链接目标（写入路径的段名照样不分大小写地拦）；`write_file` 一律记成新增（不在写入前探测路径，避免访问未获准的路径），覆盖已有文件时时间线上也显示新增，验收用的改动快照不受影响。
-- 定向复审（计划 `20261125-150736-4kq2`）之后仍然存在、这次没改的：全局 agy 插件自带的 MCP 服务器不在撞名检查里（守卫只读 `~/.gemini/config/mcp_config.json`，插件的配置放在哪里还没核实）；运行中途改 `mcp_config.json`，守卫看的是磁盘上的新配置，agy 已经加载的工具可能还是旧的；全局 `mcp_config.json` 读不了（没有权限、是目录）时，派出前的自检会让整轮失败，这是这批之前就有的行为。
+- 定向复审（计划 `20261125-150736-4kq2`）之后仍然存在、这次没改的：运行中途改 `mcp_config.json`，守卫看的是磁盘上的新配置，agy 已经加载的工具可能还是旧的；全局 `mcp_config.json` 读不了（没有权限、是目录）时，派出前的自检会让整轮失败，这是这批之前就有的行为。当时还列了一条"全局 agy 插件自带的 MCP 服务器不在撞名检查里"，2026-12-25 核实了插件配置的位置和注册名以后补上了，见第 14 节。
 
 ## 4. 访问档位
 
@@ -145,7 +145,7 @@
   - 读网页：直接调用的 `read_url_content`，参数只认 `Url`、`toolSummary`；经 `call_mcp_tool` 调内置 `web` 服务的 `read_url_content`、`open_browser_url`，`Arguments` 只认 `url`、`Url`。
   - 浏览器：浏览器子 agent（`invoke_subagent` 只认 `TypeName` 为 `browser`），连同它要用的 `send_message`、`schedule`、`manage_subagents`；内置 chrome_devtools 服务的工具，即 `mcp_chrome_devtools_*`，以及指向 `chrome_devtools` 的 `call_mcp_tool`、`list_resources`、`read_resource`；`browser_*` 一类的浏览器工具和 `open_browser_url`。
   - 这些调用的参数里（任意层级）有名字含 `path` 或 `file` 的键，或者名字含 `url`、`uri` 的键不是 http(s) 网址，一律拒绝：chrome_devtools 的截图存盘、上传文件这类参数能绕开守卫读写项目外的文件，`file:///` 网址能借浏览器读本机文件。
-  - 名字可能来自用户自己配的 MCP 服务器的一律拒绝：预载工具的名字是 `mcp_<服务器>_<工具>`，守卫读 `~/.gemini/config/mcp_config.json`，服务器名和工具名都规整成小写、非字母数字换成 `_`，工具名落在某个用户服务器的 `mcp_<名字>_` 前缀里、或者通用入口的 `ServerName` 和用户服务器同名时拒绝；这个文件存在却读不了时这几类调用一律拒绝。
+  - 名字可能来自用户自己配的 MCP 服务器的一律拒绝：预载工具的名字是 `mcp_<服务器>_<工具>`，守卫读 `~/.gemini/config/mcp_config.json`，服务器名和工具名都规整成小写、非字母数字换成 `_`，工具名落在某个用户服务器的 `mcp_<名字>_` 前缀里、或者通用入口的 `ServerName` 和用户服务器同名时拒绝；这个文件存在却读不了时这几类调用一律拒绝。agy 插件自带的服务器同样算（2026-12-25 补上，见第 14 节）：它的注册名是 `<插件文件夹名>_<服务器名>`，守卫读 `~/.gemini/config/plugins/` 下和全局 `plugins.json` 登记的文件夹里各插件的 `mcp_config.json`，按同一条规则比较；这些文件读不懂时这几类调用同样拒绝。
   - 守卫管得住的只有参数。浏览器子 agent 操作的是用户自己的 Chrome：它下载的文件落到 Chrome 的下载目录，它能读用户已经打开的标签页（包括本机文件），也能带着用户的登录操作网站、本机服务和内网系统。这些在参数里看不出来，文档照实写明，用户 2026-11-25 看过审查结论后确认保持放开。
 - 所有档位都拒绝：`define_subagent`、非 `browser` 类型的子 agent、指向其他服务器的 MCP 调用（用户自己配的 MCP 服务器是独立程序，能绕开守卫改文件、跑命令）、`ask_question`（无头模式答不了，理由里提示把问题写进报告）、`generate_image`、`notebook_*`。不认识的工具也拒绝。`manage_task` 和 agy 1.5 起的 `update_steps` 只是任务清单，各档放行。
 - 路径按 agy 自己的规则解析，不照搬 pi 的规则。第 0b 期实测（Windows）：
@@ -423,4 +423,37 @@ stream-json 输入下，模型名无效时退出码是 1（不是 3），`result
 
 ### 没做的
 - 按会话和步骤号逐条对账、运行中当场结束进程、会话 deny 第二道闸、守卫文件夹的额外防改写、ACP/SDK/"agy 只出文本"：用户 2026-12-14 选了精简版，等日志里真出现守卫失效再加。
+
+## 14. 插件自带的 MCP 服务器（2026-12-25，Windows 11，agy 1.6.3）
+
+### 起因
+- issue #13 指出：守卫的撞名检查只读全局 `mcp_config.json`，而 agy 插件的 MCP 配置在 `~/.gemini/config/plugins/<插件名>/mcp_config.json`，没有读。3.5 节末尾也把它列成了没改的限制，当时不知道插件的配置放在哪里、工具叫什么名字。
+
+### 实测
+在临时主目录里跑真实的 agy（`gemini-4-neon` low，七次），用的是插件的临时副本，守卫加了一行记录钩子输入的补丁；测试插件带一个只回标记、记录收到的请求的 MCP 服务器。
+- **注册名是 `<插件文件夹名>_<服务器名>`**：文件夹 `dirname-x`、清单里 `name` 写 `manifest-y`、服务器 `srv`，注册成 `dirname-x_srv`。前缀取文件夹名，不取清单里的名字；连字符原样保留。issue #13 里 macOS、agy 1.5.30 的反馈也是 `<插件名>_<服务器名>`。
+- **只经通用入口调用**：这些工具不进顶层声明，钩子收到的是 `call_mcp_tool {ServerName, ToolName, Arguments}` 和 `list_resources {ServerName}`，`ServerName` 就是注册名。插件服务器里名叫 `read_file` 的工具盖不掉内置的 `read_file`。
+- **撞名成立**：文件夹 `chrome`、服务器 `devtools` 的插件注册成 `chrome_devtools`。改之前的守卫把指向它的 `call_mcp_tool`、`list_resources` 当成内置服务放行，调用到了插件的服务器。服务器名直接写 `chrome_devtools` 或 `web` 的插件注册成 `<文件夹名>_chrome_devtools`、`<文件夹名>_web`，本来就被拒；注册名里一定有 `_`，所以凑不出 `web`。
+- **位置**：只认插件文件夹根上的 `mcp_config.json`（顶层 `mcpServers`），清单放在 `.gemini-plugin/plugin.json` 时也一样。写在 `plugin.json` 里的 `mcpServers`、根上的 `.mcp.json` 不加载；没有清单的文件夹不算插件。全局 `~/.gemini/config/plugins.json` 的 `entries` 指向的文件夹，下一层的插件会加载，注册名规则相同。
+- **开关**：`config.json` 里 `plugins.<文件夹名>.enabled` 为 `false`，或清单写了 `disabled: true` 的插件，服务器不启动。服务器条目自己写 `disabled: true` 时进程照样启动，只是模型看不到它的工具。
+- **agy 读这些 JSON 比 `JSON.parse` 宽松**：键名不分大小写（`MCPSERVERS`、`mcpservers` 都加载，`plugins.json` 写成 `Entries`、`Path` 也加载；`mcp_servers` 不加载）；同一个键写两遍时两处合并（`{"mcpServers": {"c": …}, "mcpServers": {}}` 照样加载 `c`，而 `JSON.parse` 只留最后一个）；开头的 BOM、`//` 注释和末尾逗号都认。配置放在 `.gemini-plugin/mcp_config.json` 不加载；别的工具用的键名（`servers`、`mcp.servers`、`context_servers`）也不认。
+- **链接**：插件文件夹是指向别处的链接（Windows 上测的是 junction）时，注册名取链接的名字，不取目标文件夹的名字。
+- agy 自带的 `chrome-devtools-plugin`（1.14.0）只有清单和 skills，没有 `mcp_config.json`：内置的 `chrome_devtools` 服务不来自它。
+- 换了主目录以后 agy 读不到登录：`~/.gemini/` 下要有空文件 `antigravity-unified-session`，它才去系统的凭据库里取登录；没有这个文件时，无头运行会直接打开浏览器要求登录。
+
+### 现在的做法
+- 守卫的撞名检查在全局 `mcp_config.json` 之外再读插件的配置。插件文件夹有两个来源：`~/.gemini/config/plugins/` 下的每一项；全局 `plugins.json` 的 `entries`（指向的文件夹本身和它下面的每一项）和 `inherits`（指向另一个同格式的文件，递归处理，最多 16 个文件）。每个文件夹读根上的 `mcp_config.json`，注册名 `<文件夹名>_<服务器名>` 规整后按第 4 节的同一条规则比较，撞上就拒绝，理由里写明是哪个插件、哪个服务器、哪个文件。
+- 宁可多算：不看插件有没有启用、有没有清单，不处理 `include_only`、`exclude`。多算一个文件夹只会多拒绝，不会多放行。
+- 读法向 agy 看齐，对不齐的算读不懂（全局 `mcp_config.json` 也一样）：去掉开头的 BOM，`mcpServers`、`entries`、`inherits`、`path` 这几个键不分大小写地认；任何一层有完全相同的重复键，或者这几个键里的某一个同时有两种大小写的写法，读出来会和 agy 不一样，算读不懂；注释和末尾逗号 `JSON.parse` 读不了，也算读不懂，守卫不自己去注释。
+- 读不懂就拒绝：插件的 `mcp_config.json` 或 `plugins.json` 不是预期的格式、不是普通文件（命名管道这类一读就可能卡住），目录列不出来，`path` 是相对路径（agy 按工作区解析，守卫说不准；`~\` 只在 Windows 上当主目录，别的系统上算相对路径），带 `.` 或 `..` 段（插件名取路径的最后一段，写成 `chrome/.` 会算成 `.`；路径经过链接时系统和守卫对 `..` 的算法也不一样），或者在 Windows 上不带盘符（落在哪个盘取决于进程的当前目录，守卫和 agy 的不一样）、是网络共享（守卫不去访问），这几类调用一律拒绝，理由里写明是哪个文件。派出前的提示会把这些情况单独列出来，写明修好之前 agy 任务用不了 MCP 工具。
+- 只有 `call_mcp_tool`、`list_resources`、`read_resource` 和名字以 `mcp_` 开头的工具才读这些文件，读文件、写文件、跑命令的调用不多做任何事。
+- 只是装了带 MCP 服务器的插件、名字没撞上的，浏览器工具照常放行；插件自己的服务器不是内置服务，它的工具照旧被拒。
+- 派出前的提示多一条，列出插件自带的服务器（写注册名）。这里不判断插件有没有启用，提示里写的是"插件启用时会随 agy 启动"；条目自己写了 `disabled: true` 的也列，因为守卫把它算进撞名检查，agy 也照样启动它。全局 `mcp_config.json` 那一条照旧不列停用的条目，留给 issue #13 里"停用的 MCP 仍拖慢检测"那一项一起定。守卫会因为读不懂而拒绝的文件，提示里逐个写明。
+- 改完以后用真实的 agy 复测了两次：撞名的插件（一次用 `mcpServers`，一次把键名写成 `MCPSERVERS`）照样随 agy 启动，指向 `chrome_devtools` 的 `call_mcp_tool`、`list_resources` 全部被拒，插件的服务器没有收到一次调用；同一轮里指向内置 `web` 的调用照常放行。
+
+### 没做的
+- agy 内置插件的目录（agy 数据目录下的 `builtin/plugins`）不查：那里的内容由 agy 自己校验和重写，不是用户配置。
+- 插件的服务器随 agy 启动这件事不拦，和全局 MCP 服务器一样。
+- 经链接指向网络共享的插件文件夹或配置文件照样会被读到：守卫只挡 `plugins.json` 里直接写成网络共享的路径，不逐层查链接的落点。3 级审查（计划 `20261225-140032-nbhj`）提了这一条，用户 2026-12-25 确认不改：这些链接在用户自己的 agy 配置里，agy 启动时本来就会读；多出来的访问只发生在插件已停用、里面又有这种链接的时候。
+- 撞名时这几类工具整类拒绝，不去分辨调用实际会落到内置服务还是插件：同名时 agy 用哪一个没有测，浏览器子 agent 里预载的 `mcp_chrome_devtools_*` 会不会被插件顶替也没有测。
 
