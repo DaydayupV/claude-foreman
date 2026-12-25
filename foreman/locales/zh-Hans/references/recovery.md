@@ -45,6 +45,7 @@
 - `check` 报 agy 的沙箱"没拦住"某些写入或读取（比如项目外写入、读主目录）：沙箱能起来，但隔离不够，所以按不可用处理，agy 只读文件、不跑命令。这和网络无关，重测结果也一样；要不要深究由用户决定，插件不改 agy 的设置。探针跑完记录目录就删了，要看 agy 当时做了什么，读 `~/.gemini/antigravity-cli/brain/<对话 ID>/.system_generated/logs/transcript_full.jsonl`。
 - CodeBuddy 拒绝启动、报错里写着它的设置文件：CodeBuddy 的用户设置里有放宽权限的规则（`permissions.allow`、`additionalDirectories`，`edit` 档还包括 `deny`、`ask`）、`hooks` 或启用的插件，插件为了守住项目边界拒绝启动。换别的候选，把原因告诉用户；用户想用 CodeBuddy 的话，可以单独准备一份干净的配置目录（在用户配置的 `agents.<代号>.config_dir` 里写它的绝对路径，或者用环境变量 `CODEBUDDY_CONFIG_DIR` 指过去，第一次要在里面重新登录）。不要替用户改这个文件。
 - CodeBuddy 在 Windows 上报找不到 Git Bash：守卫钩子要在 Git Bash 里跑，没有它守卫不起作用，所以拒绝启动。请用户安装 Git for Windows，或者把 `CODEBUDDY_CODE_GIT_BASH_PATH` 设成 bash.exe 的完整路径。
+- agy 开工前等 MCP 服务器：状态和实时查看里显示 "Waiting for MCP servers to connect: …"，结果的 `notes` 或 `errors` 写明是哪个服务器。这不是网络或登录的问题，续接或重派还会再等一次：把服务器名字和配置文件的位置告诉用户，由用户修好它或删掉它的条目（标 `disabled` 没有用），不要替用户改。任务还在等时可以照常等它做完，也可以问用户要不要取消。
 - agy 在模型端断流或被限流时会自己重试几次，只写在它自己的日志里：foreman 读到后在状态、实时查看和看板里显示"连接断开，N 秒后重试"这类提示，结果的 `notes` 写明重试了几次、用时和用量包含那几次。这是在等 agy 自己恢复，不是卡死；`stall_min` 也把重试算作有动静。
 
 ## 遇到沙箱问题时停下来
