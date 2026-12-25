@@ -174,7 +174,7 @@ function finishRun(run, result, code = result.exit_code, observed = {}) {
   return result;
 }
 
-function finishDiscussion(run, { usage, cost, commands = 0, errors, notes, warnings, report, last, files, changesNote, observed = {}, sandbox = null }) {
+function finishDiscussion(run, { usage, cost, commands = 0, errors, notes, warnings, report, last, files, changesNote, observed = {}, sandbox = null, viewedImages }) {
   const { ctx, meta, started } = run;
   const { id, dir, mode, cwd, agentName, agent, model, level, effort } = ctx;
   meta.ended_at = new Date().toISOString();
@@ -185,7 +185,8 @@ function finishDiscussion(run, { usage, cost, commands = 0, errors, notes, warni
     ...(cost !== undefined ? { reported_cost_usd: cost } : {}),
     last_request: null, rate_limit: null, quota_resets_at: null, commands_executed: commands, errors, notes, warnings, report,
     last_message: report ? undefined : last, changes: { available: false, note: changesNote },
-    files: files.map(({ path, range, chars }) => ({ path, range, chars })), run_dir: dir,
+    files: files.map(({ path, range, chars }) => ({ path, range, chars })),
+    viewed_images: viewedImages?.length ? viewedImages : undefined, run_dir: dir,
   }, undefined, { ...observed, last });
 }
 

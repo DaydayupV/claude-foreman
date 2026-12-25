@@ -85,6 +85,9 @@ TOOLS.shell = [...TOOLS.edit, 'Bash', 'PowerShell'];
 const WEB_TOOLS = ['WebFetch', 'WebSearch'];
 const capabilities = { modes: ['run', 'review', 'discuss'], isolation: 'tools', reads_code: true, reads_images: true, native_schema: true,
   native_review: false, images: false, resume: true, command_start_events: false };
+// ViewImage 自己的限制（照 CodeBuddy 2.188.1 的实现）：只认这几种后缀，单个文件最多 20 MiB。看图审查派出前先按它过一遍。
+const VIEW_IMAGE_FILE = /\.(png|jpe?g|webp|gif|bmp)$/i;
+const VIEW_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
 
 const FILE_LIST_BUDGET = 60000;
 const DENIAL = /^(?:Error:\s*)?(?:PreToolUse:\S+ hook blocked this tool call|Permission to use \S+ has been denied)/;
@@ -302,6 +305,11 @@ async function executeCodebuddy(ctx) {
   const visual = review && ctx.reviewTarget === 'visual';
   const files = visual ? readImages(opts.file, cwd) : readAttachments(opts.file, cwd, false), outside = filesOutside(files, [cwd]);
   if (outside.length) die(M.filesOutsideCwd(ctx.agentName, M.list(outside), false));
+  if (visual) {
+    // 这些图片 ViewImage 打不开：派出前拦下，不等任务启动、花了模型调用才发现。
+    const unusable = files.filter((file) => !VIEW_IMAGE_FILE.test(file.path) || fs.statSync(file.path).size > VIEW_IMAGE_MAX_BYTES);
+    if (unusable.length) die(M.codebuddyImageUnusable(ctx.agentName, M.list(unusable.map((file) => file.shown))));
+  }
   const access = exec ? agent.run_access : 'read';
   // 讨论和执行能上网，审查不能（用户 2026-11-25 的决定，和其他协作方一致）。
   const web = !review;
@@ -359,15 +367,17 @@ async function codebuddySession(run, schema, access, web = false) {
   const observed = { messages: [], questions: [] };
   const usage = { input_tokens: 0, cached_input_tokens: 0, output_tokens: 0, reasoning_output_tokens: 0 };
   const fileChanges = new Set();
-  const pendingTools = new Map(), deniedTools = new Set();
+  const pendingTools = new Map(), deniedTools = new Set(), viewedImages = [];
+  // 守卫对 ViewImage 查的是 image_path：拒绝记录和时间线也只认它，多余的 file_path 不能把显示带到别的文件上。
+  const pathOf = (tool, input) => (tool === 'ViewImage' ? input?.image_path : input?.file_path || input?.path || input?.notebook_path);
   const emittedUsage = new Set(), pendingUsage = new Map();
   let anonymousToolId = 0, anonymousStepId = 0;
-  let cost = 0, commands = 0, repairing = false, last = '';
+  let cost = 0, commands = 0, repairing = false, last = '', viewError = null;
 
   const addDenial = (id, tool, input, detail) => {
     if (id && deniedTools.has(id)) return;
     if (id) deniedTools.add(id);
-    const value = input?.file_path || input?.image_path || input?.path || input?.notebook_path;
+    const value = pathOf(tool, input);
     const parts = [];
     if (typeof value === 'string' && value) {
       const fromHome = value === '~' || /^~[\\/]/.test(value);
@@ -395,7 +405,13 @@ async function codebuddySession(run, schema, access, web = false) {
     if (denied) addDenial(id, call.name, input, detail);
     const exitCode = denied ? 1 : Number.isInteger(result?.exit_code) ? result.exit_code : !result || result.is_error ? 1 : 0;
     const succeeded = !denied && result != null && result.is_error !== true && exitCode === 0;
-    const target = input.file_path || input.image_path || input.path || input.notebook_path;
+    const target = pathOf(call.name, input);
+    const shown = (value) => (path.isAbsolute(String(value)) ? relativePath(cwd, String(value)) : String(value));
+    if (call.name === 'ViewImage') {
+      // 每次看图记一条，结果的 viewed_images 照这个写；没打开时留下 ViewImage 自己的第一行说法。
+      viewedImages.push({ path: typeof target === 'string' && target ? shown(target) : 'unknown', ok: succeeded });
+      if (!succeeded) viewError = (denied ? String(detail) : resultText).trim().split(/\r?\n/, 1)[0].slice(0, 300) || viewError;
+    }
     if (call.name === 'Write' || call.name === 'Edit' || call.name === 'NotebookEdit') {
       const changes = succeeded && typeof target === 'string'
         ? [{ path: target, kind: call.name === 'Write' ? 'add' : 'update' }]
@@ -406,7 +422,6 @@ async function codebuddySession(run, schema, access, web = false) {
       return;
     }
     if ((call.name === 'Bash' || call.name === 'PowerShell') && !denied) commands++;
-    const shown = (value) => (path.isAbsolute(String(value)) ? relativePath(cwd, String(value)) : String(value));
     if (call.name === 'Bash' || call.name === 'PowerShell') {
       event({ type: 'item.completed', item: { id, type: 'command_execution', category: 'shell', command: String(input.command || ''),
         exit_code: exitCode, aggregated_output: resultText.slice(0, 2000) } });
@@ -514,13 +529,18 @@ async function codebuddySession(run, schema, access, web = false) {
     onInvalid: () => warnings.push(M.reportInvalid(agentName, path.join(dir, 'last-message.txt'))),
     repair: (invalid) => { repairing = true; nextPrompt = M.reportRepairPrompt(invalid.join('\n')); },
   });
+  // 看图审查却一张图片都没打开（所选模型不能接收图片、CodeBuddy 太旧没有 ViewImage……）：交回的意见没有看图依据，这一席记为失败，报告照样留在结果里。
+  if (meta.status === 'done' && ctx.kind === 'review' && ctx.reviewTarget === 'visual' && !viewedImages.some((image) => image.ok)) {
+    meta.status = 'failed';
+    errors.push(M.codebuddyNoImageViewed(viewError));
+  }
   if (meta.status === 'cancelled') errors.push(M.runCancelled(model, cancelSource(dir) ?? 'signal'));
   if (meta.status === 'stalled') errors.push(M.stalled(stallMin));
   if (meta.status === 'failed' && errors.some((e) => /rate.?limit|concurrency|too many requests|\b429\b/i.test(e))) notes.push(M.rateLimited(model, 'CodeBuddy CLI'));
   fs.writeFileSync(path.join(dir, 'last-message.txt'), report ? JSON.stringify(report, null, 2) : last);
   return { usage: meta.session_id || usage.input_tokens ? usage : null, usage_scope: 'this_run', cost, commands, errors, notes, warnings, report,
     last: report ? JSON.stringify(report) : last, observed, status: meta.status, code: meta.status === 'done' ? 0 : 1,
-    sessionId: meta.session_id, fileChanges, images: [], messages: observed.messages, questions: observed.questions };
+    sessionId: meta.session_id, fileChanges, images: [], viewedImages, messages: observed.messages, questions: observed.questions };
 }
 
 // 本机能用哪些模型：从 --help 的 "Currently supported:" 里读，不发模型请求。
