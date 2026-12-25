@@ -63,11 +63,11 @@ function fits(term, name) {
 // 一个标题可以并列几个模型（中英文逗号、顿号隔开）；括号里的备注（里面的逗号也一样）、反引号和标题末尾的 # 不算。
 const headingTerms = (heading) => heading.replace(/\s+#+\s*$/, '').replace(/[（(][^（()）]*[）)]/g, '').split(/[（(]/, 1)[0]
   .split(/[,，、]/).map((part) => part.replace(/`/g, '').trim()).filter(Boolean);
-// 默认版本里的行：LiveBench 那一行、空着的擅长和短处，以及原样没改的插件默认判断（两种语言、这一版和上一版的都算）。
+// 默认版本里的行：LiveBench 那一行、空着的擅长和短处，以及原样没改的插件默认判断（两种语言、这一版和以前各版的都算）。
 const DEFAULT_LINES = new Set(Object.values(MESSAGES).flatMap(({ modelNotes: t }) => {
-  const lines = (list, date) => [{ strengths: t.hostStrengths }, ...list].flatMap((d) => [[t.strengths, d.strengths], [t.weaknesses, d.weaknesses]]
-    .filter(([, text]) => text).map(([label, text]) => t.defaultLine(label, text, date)));
-  return [...lines(t.defaults), ...lines(t.formerDefaults, '2026-11')];
+  const host = { strengths: t.hostStrengths };
+  return [host, ...t.defaults, { ...host, date: '2026-11' }, ...t.formerDefaults].flatMap((d) => [[t.strengths, d.strengths], [t.weaknesses, d.weaknesses]]
+    .filter(([, text]) => text).map(([label, text]) => t.defaultLine(label, text, d.date)));
 }));
 
 function notesStatus(file, content, models) {
