@@ -180,7 +180,9 @@ Write ④'s "What these items mean" and every option description in the pop-ups 
 - **Web board**: shows every conversation and handoff on this computer in the browser; when it's on, every handoff first gives a web link and the terminal live view no longer opens by itself. The server uses about 100–130 MB of memory and the browser tab about 60–90 MB.
 
 ## New in this version
-Write ④'s "New in this version" one line per entry here (1.5.1, 1.5.0, 1.4.0 and 1.3.0):
+Write ④'s "New in this version" one line per entry here (1.5.2, 1.5.1, 1.5.0, 1.4.0 and 1.3.0):
+- **CodeBuddy can review images**: it can now take visual reviews, with CodeBuddy 2.173 or later. Some of its models only get a description of the image, so Codex or agy is preferred when fine detail matters. No action needed.
+- **agy plugins and browser tools**: the guard now also checks the MCP servers that come with your agy plugins. If one of those config files or agy's global `mcp_config.json` has comments, trailing commas or repeated keys, agy runs can't use MCP tools, the browser included, until the file is plain JSON; the note before a handoff names the file.
 - **Cancelling stops running commands on macOS and Linux**: commands an agent is still running now end with the run; before, some kept going. No action needed.
 - **Conversations from another computer on the star map**: only for people who run Claude Code on a server and call foreman here over SSH; set `CLAUDE_CODE_SESSION_ID` on every remote command to the conversation's ID.
 - **agy 1.5.30 or later is required**: run `agy --version` and update agy if it's older; until then foreman doesn't start it.
