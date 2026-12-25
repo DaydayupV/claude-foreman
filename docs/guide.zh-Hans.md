@@ -332,6 +332,7 @@ Claude Code 在服务器上、通过 SSH 调用这台电脑上的 foreman 时，
 
 - Codex 在它自己的沙箱里干活，用 `sandbox` 按任务类型设置（`read-only`、`workspace-write` 或 `danger-full-access`）；不写就沿用你的 Codex 配置。讨论和审查建议用 `read-only`。
 - Windows 上 Codex 默认的沙箱要用管理员权限做一次初始化，这一步坏了的话所有命令都会失败。跟 Claude Code 说"检查一下环境"：它不调用模型就能测试沙箱，并给出修法，通常是在 Codex 配置里写 `[windows] sandbox = "unelevated"`。
+- 通过 SSH 连到 Windows 时，Codex 的只读沙箱可能一条命令都启动不了（`0xC0000142`），这时 foreman 会把讨论或审查判为失败。[codex-windows-ssh-relay](https://github.com/fredqin2006-X/codex-windows-ssh-relay) 是一个包装程序，把这类只读的 Codex 调用放到已登录的桌面会话里运行，用法是把它设成协作方的 `bin`。它是第三方工具，本项目不维护、也没有测试过，使用前先读它的"Trust and limits"一节。
 - 上网搜索跟着你的 `~/.codex/config.toml` 走：没写 `web_search` 时，插件在讨论和执行里打开实时搜索。
 - `approval` 保持默认的 `never`：派出去的任务里没人能点同意。
 

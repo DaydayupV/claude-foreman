@@ -332,6 +332,7 @@ Install the [Codex CLI](https://github.com/openai/codex) and sign in. It's the r
 
 - Codex works inside its own sandbox, set per task type with `sandbox` (`read-only`, `workspace-write` or `danger-full-access`); left out, your Codex config applies. `read-only` is recommended for discussions and reviews.
 - On Windows, Codex's default sandbox needs a one-time setup with administrator rights, and if that setup is broken every command fails. Ask Claude Code to "check the environment": it tests the sandbox without calling a model and suggests the fix, usually `[windows] sandbox = "unelevated"` in your Codex config.
+- Over SSH to Windows, Codex's read-only sandbox may be unable to start any command (`0xC0000142`), and foreman then fails the discussion or review. [codex-windows-ssh-relay](https://github.com/fredqin2006-X/codex-windows-ssh-relay) is a wrapper that runs those read-only Codex calls in the signed-in desktop session; you set it as the agent's `bin`. It's a third-party tool that this project doesn't maintain or test, so read its "Trust and limits" section first.
 - For web search, Codex follows your `~/.codex/config.toml`. If it doesn't set `web_search`, the plugin turns on live search for discussions and hands-on work.
 - Leave `approval` at the default `never`: nobody can approve a prompt inside a handed-off task.
 
