@@ -550,8 +550,38 @@ test('codebuddy 能做 visual 审查：提示用 ViewImage 逐图打开，只收
   assert.equal(r.review_target, 'visual'); assert.equal(r.review_scope.files_total, 1);
   const viewed = h.events(r.run_id).find((e) => e.type === 'item.completed' && e.item.command?.startsWith('ViewImage'));
   assert.equal(viewed.item.category, 'read'); assert.ok(viewed.item.label.includes('shot.PNG'));
+  assert.deepEqual(r.viewed_images, [{ path: 'shot.PNG', ok: true }]);
   failed(await h.bridge(visual('notes.txt'), { input: '检查画面' }), M.reviewVisualNotImage('notes.txt'));
+  // ViewImage 打不开的图片派出前就拦下：.apng 后缀，或者超过 20 MiB
+  h.write('anim.apng', Buffer.from([0, 1])); fs.truncateSync(h.write('big.png', ''), 20 * 1024 * 1024 + 1);
+  for (const name of ['anim.apng', 'big.png']) failed(await h.bridge(visual(name), { input: '检查画面' }), M.codebuddyImageUnusable('cb', M.list([name])));
   for (const locale of ['zh', 'en']) assert.ok(MESSAGES[locale].codebuddyReviewPromptVisual('project').includes('ViewImage'));
+});
+
+test('codebuddy 的 visual 审查一张图片都没打开时记为失败；被拒的 ViewImage 按 image_path 记', async (t) => {
+  const h = sandbox(t);
+  configure(h, {}, (c) => { c.modules.default.review.normal = { agent: 'cb' }; });
+  h.write('shot.png', Buffer.from([0, 1])); h.write('other.png', Buffer.from([0, 1]));
+  const args = ['review', '--cwd', h.cwd, '--level', 'normal', '--brief', '-', '--target', 'visual', '--file', 'shot.png'];
+  const refused = 'Error: the selected model cannot receive images. No image was sent to another model.';
+  const view = { type: 'tool_use', id: 'v1', name: 'ViewImage', input: { image_path: path.join(h.cwd, 'shot.png') } };
+  const omit = h.scenario({ tool_calls: [view], tool_results: [{ is_error: true, content: [{ type: 'text', text: refused + '\nsecond line' }] }] });
+  const r = output(await h.bridge(args, { env: omit.env, input: '检查画面' }), 1);
+  assert.equal(r.status, 'failed'); assert.ok(r.report);
+  assert.deepEqual(r.viewed_images, [{ path: 'shot.png', ok: false }]);
+  assert.ok(r.errors.includes(M.codebuddyNoImageViewed(refused)), JSON.stringify(r.errors));
+  // 一次 ViewImage 都没调用
+  const skipped = output(await h.bridge(args, { env: h.scenario().env, input: '检查画面' }), 1);
+  assert.ok(skipped.errors.includes(M.codebuddyNoImageViewed(null)), JSON.stringify(skipped.errors));
+  assert.equal(skipped.viewed_images, undefined);
+  // 多余的 file_path 指向项目里的另一张图：守卫查的是 image_path，拒绝记录也写它
+  const outside = path.join(h.home, 'outside.png');
+  const extra = { type: 'tool_use', id: 'v2', name: 'ViewImage', input: { image_path: outside, file_path: path.join(h.cwd, 'other.png') } };
+  const denied = h.scenario({ tool_calls: [view, extra], denied: [{ id: 'v2', tool: 'ViewImage', input: extra.input }] });
+  const d = output(await h.bridge(args, { env: denied.env, input: '检查画面' }));
+  assert.deepEqual(d.questions.filter((q) => q.source === 'permission_denied').map((q) => q.question), ['ViewImage (' + outside + ')']);
+  assert.deepEqual(d.viewed_images.map((image) => image.ok), [true, false]);
+  assert.equal(d.viewed_images[0].path, 'shot.png');
 });
 
 const OUTSIDE = 'foreman guard: path is outside the project';
