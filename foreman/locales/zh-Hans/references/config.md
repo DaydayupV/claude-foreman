@@ -224,7 +224,7 @@ opencode 自己只按字面路径判断写到哪里，所以执行档注入的�
 | `config_dir` | 可选，给这个协作方单独用的 CodeBuddy 配置目录，写绝对路径（可以用 `~` 开头）。默认用环境变量 `CODEBUDDY_CONFIG_DIR`，都没有时用 `~/.codebuddy`。平时用的 CodeBuddy 设置里有钩子、插件这类会被拒绝的配置时，可以给 foreman 另备一份干净的目录，不影响自己平时用；第一次要在里面重新登录 |
 
 登录和可用模型由 codebuddy 自己的账号管（在 codebuddy 里 `/login`），插件不碰。脚本每次调用都：
-- 只开放这次任务需要的工具：讨论和审查只有 `Read`、`Glob`、`Grep`；执行的 `edit` 档再加 `Write`、`Edit`，`shell` 档再加 `Bash`、`PowerShell`；讨论和执行另加上网的 `WebSearch`、`WebFetch`，审查不加；
+- 只开放这次任务需要的工具：讨论和审查只有 `Read`、`ViewImage`（看图）、`Glob`、`Grep`；执行的 `edit` 档再加 `Write`、`Edit`，`shell` 档再加 `Bash`、`PowerShell`；讨论和执行另加上网的 `WebSearch`、`WebFetch`，审查不加；
 - 注入一个 `PreToolUse` 守卫钩子，检查每一次读文件、搜索、写文件和读网页：
   - 读和搜索只能在项目里；
   - `edit`、`shell` 的写入也只能在项目里，不能改 `.git`、`.codebuddy`、`.claude`、`.agents` 这四种目录（只有 `skills/` 下的文件能写，规则和 opencode 一节相同；项目根上这几种目录里 `skills/` 以外的链接，落点也不许写）、foreman 的记录和设置、CodeBuddy 的设置，也不能写有其他硬链接的文件；
@@ -267,7 +267,7 @@ opencode 自己只按字面路径判断写到哪里，所以执行档注入的�
 | 原生格式约束（`native_schema`） | 有 | 没有，靠提示词加一次修复 | 没有，同左 | 没有，同左 | 有（`--json-schema`） | 没有，同左 |
 | 原生审查（`native_review`） | 有 | 没有 | 没有 | 没有 | 没有 | 没有 |
 | 出图（`images`） | 能 | 不能 | 不能 | 不能 | 不能 | 不能 |
-| 看图（`reads_images`），决定能不能做 `visual` 审查 | 能（view_image） | 先记为不能（还没验证） | 先记为不能（还没验证） | 能（read_file 会把图片本身交给模型） | 能（ViewImage；有的模型直接收到图片，比如 deepseek-v4.1-flash，有的由 CodeBuddy 的识图模型转述，比如 glm-5.3） | 不能 |
+| 看图（`reads_images`），决定能不能做 `visual` 审查 | 能（view_image） | 先记为不能（还没验证） | 先记为不能（还没验证） | 能（read_file 会把图片本身交给模型） | 能（ViewImage；有的模型直接收到图片，比如 deepseek-v4.1-flash，有的由 CodeBuddy 的识图模型转述，比如 glm-5.3。ViewImage 只认 png、jpg、jpeg、webp、gif，单个文件最多 20 MB，不合的派出前就拒绝；一张图片都没打开时，比如所选模型不能接收图片，这一席记为失败） | 不能 |
 | 上网（讨论和执行时；审查都不能；不在 `capabilities` 里） | 能，用 Codex 自己的网页搜索 | 能读网页（`webfetch`）；在 opencode 里配了网页搜索服务才能搜 | 不能 | 能搜网页；浏览器子 agent 要 Chrome 开远程调试 | 能，`WebSearch` 搜网页、`WebFetch` 读网页 | 不能 |
 | 讨论和审查的只读保障（结果的 `readonly`） | `sandbox`（配了 `read-only` 沙箱）或 `audited` | `tools` | `tools` | `tools` | `tools` | `tools` |
 

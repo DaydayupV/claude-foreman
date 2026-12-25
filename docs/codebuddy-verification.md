@@ -182,3 +182,24 @@ service.
 
 Automated checks on the final tree: full `npm test` ran 1,513 tests, 1,512
 passed, 0 failed, 1 skipped; `node tools/sync-shared.mjs --check` passed.
+
+## Visual reviews through ViewImage (2026-12)
+
+Since CodeBuddy 2.173, `Read` on an image only answers with a hint to call
+`ViewImage`. That tool is now in the read, edit and shell tool lists, the
+`PreToolUse` hook covers it, and the guard checks its `image_path` like a
+`Read` path.
+
+- Checked read-only against the installed CodeBuddy 2.188.1 package: the tool
+  is named `ViewImage`; it takes an absolute `image_path` and an optional
+  `query`; it opens png, jpg, jpeg, webp, gif and bmp files of at most 20 MiB;
+  it resolves the path with the same function as `Read`. A model that can't
+  receive images gets either a vision model's description or an error.
+- foreman refuses a visual review before it starts when an image has another
+  extension or is larger than that, records every `ViewImage` call in the
+  result's `viewed_images`, and counts the seat as failed when none succeeded.
+- The contributor ran it on Windows 11 with CodeBuddy 2.191.3:
+  `deepseek-v4.1-flash` and `glm-5.3` both opened the image and reported the
+  two planted differences, and an image outside the project was refused by the
+  guard. The maintainers have not repeated this with a signed-in CodeBuddy, and
+  nothing was run on macOS, Linux or versions before 2.173.
