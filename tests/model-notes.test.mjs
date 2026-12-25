@@ -31,8 +31,8 @@ for (const lang of ['zh', 'en']) test(`生成 ${lang} 模型特长，标题只�
   const text = read(file);
   assert.ok(text.startsWith(m.modelNotes.header + '\n\n'));
   assert.deepEqual(text.match(/^## .+$/gm), ['## deepseek-flash', '## scene-only', '## claude-sonnet-4-6']);
-  const liveBench = lang === 'zh' ? '- LiveBench（2026-10-18）：弱档，长处 推理，短处 Agentic（很弱）'
-    : '- LiveBench (2026-10-18): weak tier; strong in Reasoning; weak in Agentic (very weak)';
+  const liveBench = lang === 'zh' ? '- LiveBench（2026-10-18）：弱档'
+    : '- LiveBench (2026-10-18): weak tier';
   assert.ok(text.includes([m.modelNotes.notRated, m.modelNotes.strengths, m.modelNotes.weaknesses].join('\n')));
   assert.ok(text.endsWith([liveBench, m.modelNotes.defaultLine(m.modelNotes.strengths, m.modelNotes.hostStrengths), m.modelNotes.weaknesses, ''].join('\n')), text);
   assert.equal(read(h.userConfig), original);

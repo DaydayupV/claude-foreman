@@ -91,9 +91,7 @@ export function modelNotesStatus(cfg, { hostModel } = {}) {
 // names 是这个模型的各种写法（身份 ID、别名、配置里的写法），插件默认判断和标题一样按模糊匹配找
 function section(id, names, hostId) {
   const t = M.modelNotes, rating = tierOf(id);
-  const strengths = M.list(rating.strengths.map((dim) => M.dimNames[dim]));
-  const weaknesses = M.list(rating.weaknesses.map(({ dim, level }) => M.dimNames[dim] + (level === 'very_weak' ? t.veryWeak : '')));
-  const liveBench = rating.rated ? t.liveBench(rating.checked, M.tierNames[rating.tier], strengths, weaknesses) : t.notRated;
+  const liveBench = rating.rated ? t.liveBench(rating.checked, M.tierNames[rating.tier]) : t.notRated;
   const preset = t.defaults.find(({ terms }) => terms.some((term) => [...names].some((name) => fits(term, name))));
   // 没有默认判断的 Claude 当主持方时，擅长写插件以前固定的分工（界面视觉定稿、给人读的文字）
   const host = id === hostId && modelInfo(id).family === 'claude';

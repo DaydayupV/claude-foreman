@@ -620,11 +620,11 @@ Preferences can change how things are done, but not the plugin's hard rules: req
 
 ### Model notes
 
-`~/.claude/foreman/models.md` is where you write what you've learned about each model. `/foreman:setup` creates it with a section for each model you use: a line with its LiveBench tier, strengths and weaknesses, then "Strengths" and "Weaknesses" lines. For the GPT Astra and Sol, Gemini 4, Claude Opus and Claude Fable families those lines start out with the plugin's own judgments, marked "plugin default" (GPT, for example, is strong at backend programming but codes defensively and writes stiff prose); for other models they're left for you. When the host is another Claude model, its section's strengths carry the plugin's former fixed split of the work: UI and visual design sign-off and text people read. Change or delete any of it where your experience differs. Later setup runs only add sections for new models; they never change what you wrote.
+`~/.claude/foreman/models.md` is where you write what you've learned about each model. `/foreman:setup` creates it with a section for each model you use: a line with its LiveBench tier only (strong, mid or weak), then "Strengths" and "Weaknesses" lines. For the GPT Astra and Sol, Gemini 4, Claude Opus and Claude Fable families those lines start out with the plugin's own judgments, marked "plugin default" (GPT, for example, is strong at backend programming but codes defensively and writes stiff prose); for other models they're left for you. When the host is another Claude model, its section's strengths carry the plugin's former fixed split of the work: UI and visual design sign-off and text people read. Change or delete any of it where your experience differs. Later setup runs only add sections for new models; they never change what you wrote.
 
 ```markdown
 ## gpt-6-astra
-- LiveBench (…): strong tier; …
+- LiveBench (…): strong tier
 - Strengths: back end, concurrency and data migrations
 - Weaknesses: codes defensively, likes adding fallbacks, compatibility branches and validation
 
