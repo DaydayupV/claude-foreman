@@ -267,7 +267,7 @@ opencode 自己只按字面路径判断写到哪里，所以执行档注入的�
 | 原生格式约束（`native_schema`） | 有 | 没有，靠提示词加一次修复 | 没有，同左 | 没有，同左 | 有（`--json-schema`） | 没有，同左 |
 | 原生审查（`native_review`） | 有 | 没有 | 没有 | 没有 | 没有 | 没有 |
 | 出图（`images`） | 能 | 不能 | 不能 | 不能 | 不能 | 不能 |
-| 看图（`reads_images`），决定能不能做 `visual` 审查 | 能（view_image） | 先记为不能（还没验证） | 先记为不能（还没验证） | 能（read_file 会把图片本身交给模型） | 先记为不能（还没验证） | 不能 |
+| 看图（`reads_images`），决定能不能做 `visual` 审查 | 能（view_image） | 先记为不能（还没验证） | 先记为不能（还没验证） | 能（read_file 会把图片本身交给模型） | 能（ViewImage；有的模型直接收到图片，比如 deepseek-v4.1-flash，有的由 CodeBuddy 的识图模型转述，比如 glm-5.3） | 不能 |
 | 上网（讨论和执行时；审查都不能；不在 `capabilities` 里） | 能，用 Codex 自己的网页搜索 | 能读网页（`webfetch`）；在 opencode 里配了网页搜索服务才能搜 | 不能 | 能搜网页；浏览器子 agent 要 Chrome 开远程调试 | 能，`WebSearch` 搜网页、`WebFetch` 读网页 | 不能 |
 | 讨论和审查的只读保障（结果的 `readonly`） | `sandbox`（配了 `read-only` 沙箱）或 `audited` | `tools` | `tools` | `tools` | `tools` | `tools` |
 

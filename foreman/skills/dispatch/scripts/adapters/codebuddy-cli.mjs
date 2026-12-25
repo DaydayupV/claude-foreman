@@ -8,7 +8,7 @@ import { SCHEMA, DISCUSS_SCHEMA, REVIEW_SCHEMA } from '../config.mjs';
 import { MAX_REVIEW_CHARS, reviewPatchText } from '../review-scope.mjs';
 import { RUNS_ROOT, newRunDir, isCancelled, cancelSource, announceBoard } from '../records.mjs';
 import { startRun, finishDiscussion, execute, eventWriter, runLimits, reportWithRepair, spawnCli, validateSchema } from '../runner.mjs';
-import { M, die, isObject, binCommand, pathCommand, npmEntry, killTree, readAttachments, filesOutside, outsideLinks, focusFiles, relativePath, closestMatches } from '../util.mjs';
+import { M, die, isObject, binCommand, pathCommand, npmEntry, killTree, readAttachments, readImages, filesOutside, outsideLinks, focusFiles, relativePath, closestMatches } from '../util.mjs';
 import { D, modelLabel, toolLabel } from '../format.mjs';
 import { codebuddyConfigDir, PROTECTED_DIRS } from './codebuddy-guard.mjs';
 
@@ -78,11 +78,12 @@ const LEVELS = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 const RUN_ACCESS = ['edit', 'shell'];
 const SEARCH_SCAN_LIMIT = 100000;
 // 工具白名单限定能调用哪些工具，PreToolUse 守卫检查读写路径。none 只出现在修报告格式时。
-const TOOLS = { none: [], read: ['Read', 'Glob', 'Grep'] };
+// CodeBuddy 2.173 起 Read 遇到图片只提示改用 ViewImage，所以能读文件的权限都带上它。
+const TOOLS = { none: [], read: ['Read', 'ViewImage', 'Glob', 'Grep'] };
 TOOLS.edit = [...TOOLS.read, 'Write', 'Edit'];
 TOOLS.shell = [...TOOLS.edit, 'Bash', 'PowerShell'];
 const WEB_TOOLS = ['WebFetch', 'WebSearch'];
-const capabilities = { modes: ['run', 'review', 'discuss'], isolation: 'tools', reads_code: true, reads_images: false, native_schema: true,
+const capabilities = { modes: ['run', 'review', 'discuss'], isolation: 'tools', reads_code: true, reads_images: true, native_schema: true,
   native_review: false, images: false, resume: true, command_start_events: false };
 
 const FILE_LIST_BUDGET = 60000;
@@ -133,7 +134,7 @@ function codebuddyArgs({ model, effort, access, session, schema, ephemeral = fal
     const quote = value => "'" + value.replaceAll('\\', '/').replaceAll("'", "'\\''") + "'";
     const guard = fileURLToPath(new URL('./codebuddy-guard.mjs', import.meta.url));
     const command = [process.execPath, guard, access, cwd, path.resolve(RUNS_ROOT)].map(quote).join(' ');
-    args.push('--settings', JSON.stringify({ hooks: { PreToolUse: [{ matcher: 'Read|Glob|Grep|Write|Edit|WebFetch', hooks: [{ type: 'command', command }] }] } }));
+    args.push('--settings', JSON.stringify({ hooks: { PreToolUse: [{ matcher: 'Read|ViewImage|Glob|Grep|Write|Edit|WebFetch', hooks: [{ type: 'command', command }] }] } }));
   }
   if (session) args.push('--resume', session);
   if (ephemeral) args.push('--no-session-persistence');
@@ -298,7 +299,8 @@ async function executeCodebuddy(ctx) {
   const review = ctx.kind === 'review', exec = ctx.kind === 'exec';
   const schemaText = fs.readFileSync(review ? REVIEW_SCHEMA : exec ? SCHEMA : DISCUSS_SCHEMA, 'utf8');
   const schema = JSON.parse(schemaText);
-  const files = readAttachments(opts.file, cwd, false), outside = filesOutside(files, [cwd]);
+  const visual = review && ctx.reviewTarget === 'visual';
+  const files = visual ? readImages(opts.file, cwd) : readAttachments(opts.file, cwd, false), outside = filesOutside(files, [cwd]);
   if (outside.length) die(M.filesOutsideCwd(ctx.agentName, M.list(outside), false));
   const access = exec ? agent.run_access : 'read';
   // 讨论和执行能上网，审查不能（用户 2026-11-25 的决定，和其他协作方一致）。
@@ -306,7 +308,7 @@ async function executeCodebuddy(ctx) {
   let prompt;
   if (review) {
     const scope = ctx.reviewScope;
-    const opening = { files: M.reviewPromptFiles, claims: M.reviewPromptClaims }[ctx.reviewTarget];
+    const opening = { files: M.reviewPromptFiles, claims: M.reviewPromptClaims, visual: M.codebuddyReviewPromptVisual }[ctx.reviewTarget];
     const parts = [opening ? opening(cwd) : scope ? M.opencodeReviewPrompt(cwd, scope.description) : M.reviewPromptPlain(cwd)];
     if (brief) parts.push(brief);
     if (files.length) parts.push(focusFiles(files).trim());
@@ -365,7 +367,7 @@ async function codebuddySession(run, schema, access, web = false) {
   const addDenial = (id, tool, input, detail) => {
     if (id && deniedTools.has(id)) return;
     if (id) deniedTools.add(id);
-    const value = input?.file_path || input?.path || input?.notebook_path;
+    const value = input?.file_path || input?.image_path || input?.path || input?.notebook_path;
     const parts = [];
     if (typeof value === 'string' && value) {
       const fromHome = value === '~' || /^~[\\/]/.test(value);
@@ -393,7 +395,7 @@ async function codebuddySession(run, schema, access, web = false) {
     if (denied) addDenial(id, call.name, input, detail);
     const exitCode = denied ? 1 : Number.isInteger(result?.exit_code) ? result.exit_code : !result || result.is_error ? 1 : 0;
     const succeeded = !denied && result != null && result.is_error !== true && exitCode === 0;
-    const target = input.file_path || input.path || input.notebook_path;
+    const target = input.file_path || input.image_path || input.path || input.notebook_path;
     if (call.name === 'Write' || call.name === 'Edit' || call.name === 'NotebookEdit') {
       const changes = succeeded && typeof target === 'string'
         ? [{ path: target, kind: call.name === 'Write' ? 'add' : 'update' }]
