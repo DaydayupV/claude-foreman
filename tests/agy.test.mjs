@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import vm from 'node:vm';
 import { plannedSandbox as sandbox, baseConfig, taskArgs, output, failed, read, lines, write, poll, ROOT, AGY, MESSAGES, seedRun } from './helpers.mjs';
+import { D } from '../foreman/skills/dispatch/scripts/format.mjs';
 import { agentConfigLinks, agentPathCases, agentShortName, fillAgentConfig } from './fixtures/protected-paths.mjs';
 import { discussion, report } from './fixtures/reports.mjs';
 import { AGY_EFFORTS, splitAgyModel, agyFamilies, agyModelId } from '../foreman/skills/dispatch/scripts/adapters/agy-models.mjs';
@@ -1162,8 +1163,8 @@ test('agy 自检在锁中刷新哈希、空目录核对插件钩子，并提示�
   const broken = write(path.join(h.home, 'extra/broken/mcp_config.json'), '{');
   const duplicate = write(path.join(h.home, 'extra/duplicate/mcp_config.json'), '{"mcpServers":{"srv":{}},"mcpServers":{}}');
   const r = output(await run(h)); assert.equal(r.status, 'done');
-  assert.ok(r.notes.includes(M.agyGuardRewritten)); assert.ok(r.notes.includes(M.agyGlobalMcp('global'))); assert.ok(r.notes.some((n) => n.includes('skills.json')));
-  // 插件的条目全列（守卫把停用的也算进撞名检查），全局部分照旧不列停用的。
+  assert.ok(r.notes.includes(M.agyGuardRewritten)); assert.ok(r.notes.includes(M.agyGlobalMcp('global, disabled'))); assert.ok(r.notes.some((n) => n.includes('skills.json')));
+  // 停用的条目也列：agy 照样启动它们，守卫也把它们算进撞名检查。
   assert.ok(r.notes.includes(M.agyPluginMcp('synthetic-plugin_srv, synthetic-plugin_off, synthetic-plugin_hidden')));
   for (const file of [broken, inherited, duplicate]) assert.ok(r.notes.includes(M.agyMcpUnreadable(file)), file);
   const globalMcp = write(path.join(globalDir(h), 'mcp_config.json'), '{"mcpServers":{},"mcpServers":{}}');
@@ -2308,6 +2309,51 @@ test('agy 运行时 install/uninstall/刷新拒绝；取消、超时和异常退
   h.scenario({ hold: true }); const timeout = output(await run(h, ['--timeout', '0.04']), 1); assert.equal(timeout.status, 'timeout');
   h.scenario({ no_result: true }); assert.equal(output(await run(h), 1).status, 'failed');
   assert.equal(fs.readdirSync(path.join(stateDir(h), 'agy-markers')).filter((f) => f.endsWith('.json')).length, 0);
+});
+
+test('agy 等 MCP 服务器连上时不停掉任务：进行中显示在等谁，跑完在 notes 里写明等了多久，判卡死或到时限时写明原因', async (t) => {
+  const h = sandboxWithProbe(t), slow = { timeout: 180000 };
+  // 执行档不做沙箱检测，直接走到正式那一次；check 走的是检测那一次
+  configure(h, (c) => { c.agents.agy.run_access = 'edit'; c.modules.default.run.complex = [{ agent: 'agy', effort: 'high' }]; }); await install(h);
+  const exec = (extra = []) => h.bridge(taskArgs(h, 'run', extra), slow);
+  const line = (after, names = 'stuck-a, stuck-b') => `I1226 00:27:24.257620      65 mcp_manager.go:1698] MCP: 2 server(s) still connecting${after}${names ? `: ${names}` : ''}`;
+  const file = path.join(globalDir(h), 'mcp_config.json'), waiting = M.agyMcpWaiting('stuck-a, stuck-b', file);
+  // 老版本的日志行没有时长和名字，也认得出
+  for (const [log, message] of [[line(' after 1m0s'), waiting], [line('', null), M.agyMcpWaiting(null, file)]]) {
+    h.scenario({ mcp_log: [log] });
+    const limited = output(await exec(['--stall', '0.05']), 1);
+    assert.equal(limited.status, 'stalled'); assert.ok(limited.errors.includes(message), JSON.stringify(limited.errors));
+    assert.ok(!limited.errors.some((e) => e.includes(M.agyNoResult(''))));
+  }
+  // 日志里的时长数到 5 分钟会从头再数一轮，两轮加起来算：照常跑完，notes 里写明
+  h.scenario({ retry_log: [line(' after 4m30s'), line(' after 5m0s'), line(' after 30s')] });
+  const late = output(await exec()); assert.equal(late.status, 'done'); assert.deepEqual(late.errors, []);
+  assert.ok(late.notes.includes(M.agyMcpWaited('stuck-a, stuck-b', M.duration(330), file)), JSON.stringify(late.notes));
+  assert.deepEqual(h.events(late.run_id).filter((e) => e.type === 'agy.mcp_wait').map((e) => e.servers), ['stuck-a, stuck-b']);
+});
+
+test('agy 正在等 MCP 服务器连上时，状态、实时查看和详细模式都写在等谁；用户取消的不说成 MCP 的问题', async (t) => {
+  const h = sandbox(t), slow = { timeout: 180000 };
+  configure(h, (c) => { c.agents.agy.run_access = 'edit'; c.modules.default.run.complex = [{ agent: 'agy', effort: 'high' }]; }); await install(h);
+  h.scenario({ mcp_log: ['I1226 00:27:24.257620      65 mcp_manager.go:1698] MCP: 1 server(s) still connecting after 30s: stuck-a'] });
+  const child = h.startBridge(taskArgs(h, 'run'), slow), meta = await h.running(), step = D.stepAgyMcpWait('stuck-a');
+  await poll(() => h.events(meta.id).some((e) => e.type === 'agy.mcp_wait'), '等 MCP 的事件', 120000);
+  assert.equal(output(await h.bridge(['status', '--run', meta.id], slow)).activity.step, step);
+  output(await h.bridge(['cancel', '--run', meta.id], slow));
+  const r = output(await child.done, 1);
+  assert.equal(r.status, 'cancelled'); assert.ok(!r.errors.some((e) => e.includes('stuck-a')), JSON.stringify(r.errors));
+  for (const extra of [[], ['--verbose']]) { const shown = await h.bridge(['watch', '--run', meta.id, ...extra], slow); assert.ok(shown.stdout.includes(step), shown.stdout); }
+});
+
+test('agy 沙箱检测卡在等 MCP 服务器：时限用完时写明原因，还有时间时按没测成继续，都不写缓存', (t) => {
+  const h = sandboxWithProbe(t); configure(h); fs.mkdirSync(guardWorkspace(h), { recursive: true });
+  const result = moduleCall(h, 'adapters/agy-setup.mjs', `const now=Date.now;let late=0;const probe=(after)=>x.probeSandbox({cwd:${JSON.stringify(h.cwd)},version:'mcp',deadline:now()+100000,
+run:async()=>{late=after;Date.now=()=>now()+late;return {status:'timeout',tools:[],errors:['synthetic mcp wait'],errorCode:'AGY_MCP_WAITING'}}});
+const early=await probe(0);let expired;try{await probe(1e9)}catch(e){expired={code:e.code,message:e.message}}finally{Date.now=now}
+console.log(JSON.stringify({available:early.available,host:early.results.network,expired}))`);
+  assert.equal(result.available, false); assert.equal(fs.existsSync(path.join(stateDir(h), 'agy-sandbox.json')), false);
+  // 测试机连不上外网时检测根本不会启动，只能核对到这里
+  if (result.host !== 'host_offline') assert.deepEqual(result.expired, { code: 'ETIMEDOUT', message: 'synthetic mcp wait' });
 });
 
 test('agy 工具运行时不判卡死，空转会卡死，进程信号后清理标记', async (t) => {

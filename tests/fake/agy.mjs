@@ -179,6 +179,8 @@ else {
       ? 'Print mode: enabling terminal sandbox for this session\n' : ''));
     // 模拟 agy 在模型端断流后自己重试：重试行写进 --log-file
     if (s.retry_log && args.includes('--log-file')) fs.appendFileSync(value('--log-file'), s.retry_log.join('\n') + '\n');
+    // 模拟 agy 卡在等 MCP 服务器连上：只往日志里写等待行，不请求模型，也不结束
+    if (s.mcp_log) { fs.appendFileSync(value('--log-file'), s.mcp_log.join('\n') + '\n'); await new Promise(() => setInterval(() => {}, 1000)); }
     const prompt = JSON.parse(input.trim()).message.content;
     let checkReply;
     if (operation === 'probe') for (const command of policy.probe_commands) await toolCall('run_command', { CommandLine: command });

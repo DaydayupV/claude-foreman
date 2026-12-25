@@ -226,6 +226,8 @@ function createTimeline(meta, rel, { stream = false, write = (l) => process.stdo
     } else if (ev.type === 'image.generated') {
       flushFolded();
       sub(recent('image', `▣ ${D.watchImage(path.basename(ev.path))}`).text);
+    } else if (ev.type === 'agy.mcp_wait') {
+      say(ev.ts, C.yellow('⚠'), recent('other', D.stepAgyMcpWait(ev.servers), { mark: ['⚠', C.yellow] }).text, 3);
     } else if (ev.type === 'image.viewed') {
       flushFolded();
       sub(recent('image', `◉ ${D.watchImageViewed(path.basename(ev.path))}`).text);

@@ -346,11 +346,11 @@ function globalMcpNotes() {
     const keys = Object.keys(obj).filter((key) => key.toUpperCase().toLowerCase() === name);
     return keys.length > 1 ? null : keys.length ? obj[keys[0]] : missing;
   };
-  const serverNames = (file, missing, all = false) => {
+  const serverNames = (file, missing) => {
     const servers = field(readConfig(file, missing), 'mcpservers', {});
     if (!object(servers)) return null;
-    // 全局部分照旧不列停用的条目。插件部分全列：守卫把它们都算进撞名检查，实测 agy 也照样启动写了 disabled 的条目。
-    return Object.keys(servers).filter((k) => all || field(servers[k], 'disabled') !== true && field(servers[k], 'enabled') !== false);
+    // 停用的条目也列：守卫把它们都算进撞名检查，实测 agy 也照样启动写了 disabled 的条目，并且等它连上。
+    return Object.keys(servers);
   };
   const mcp = path.join(globalConfigDir(), 'mcp_config.json');
   // 全局 MCP 只做提示（第 3.4 节）：agy 自己会留一个空文件，读不懂时也只提示、不拦派出（守卫那边会拒绝 MCP 工具，提示里写明）。
@@ -381,7 +381,7 @@ function globalMcpNotes() {
     catch (e) { if (e.code !== 'ENOENT') unreadable.add(dir); }
   }
   for (const dir of dirs) {
-    const file = path.join(dir, 'mcp_config.json'), list = serverNames(file, ['ENOENT', 'ENOTDIR'], true);
+    const file = path.join(dir, 'mcp_config.json'), list = serverNames(file, ['ENOENT', 'ENOTDIR']);
     if (!list) { unreadable.add(file); continue; }
     for (const name of list) names.push(`${path.basename(dir)}_${name}`);
   }
@@ -571,6 +571,8 @@ export async function probeSandbox({ agent, cwd, addDirs = [], version, run, for
     const out = await run({ access: 'probe', runDir: dir, sandbox: true, probeCommands: commands, stopOnStartFailure: true,
       prompt: M.agyProbePrompt(commands), timeoutMs: timeLeft(deadline, probeCommandBudget), deadline });
     if (out.errorCode === 'AGY_GUARD_FAILED') throw Object.assign(new Error(out.errors.join('; ')), { code: out.errorCode });
+    // 时限耗在等 MCP 服务器上（check 就是这样）：报超时的同时写明原因。还有时间就按没测成处理，只读文件照常往下做。
+    if (out.errorCode === 'AGY_MCP_WAITING' && Date.now() >= deadline) throw Object.assign(new Error(out.errors.join('; ')), { code: 'ETIMEDOUT' });
     timeLeft(deadline);
     const after = await networkControl(deadline);
     timeLeft(deadline);

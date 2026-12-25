@@ -67,6 +67,8 @@ function verboseRenderer(meta, rel) {
       o('⋯', ev.phase === 'start' ? D.watchSnapshotStart : D.watchSnapshotDone(D.duration(ev.seconds ?? 0)));
     } else if (ev.type === 'image.generated') {
       o('▣', D.watchImage(ev.path));
+    } else if (ev.type === 'agy.mcp_wait') {
+      o('⚠', D.stepAgyMcpWait(ev.servers));
     } else if (ev.type === 'image.viewed') {
       o('◉', D.watchImageViewed(ev.path));
     } else if (ev.type === 'item.started' && it.type === 'command_execution') {

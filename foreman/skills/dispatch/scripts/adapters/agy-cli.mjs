@@ -11,7 +11,7 @@ import { M, die, killTree, readAttachments, readImages, filesOutside, focusFiles
 import { D, modelLabel, toolLabel } from '../format.mjs';
 import { defaultMaxParallel } from './parallel.mjs';
 import { AGY_EFFORTS, splitAgyModel, agyFamilies, agyModelId } from './agy-models.mjs';
-import { agyCommand, guardWorkspace, guardEnvironment, policyFor, prepareAgyRun, preflightAgy, scanProject, unsafeWriteRoot, queryAgy, probeSandbox, agySandboxInfo, windowsSandboxSettings, workDir, removeWorkDir, timeLeft } from './agy-setup.mjs';
+import { agyCommand, globalConfigDir, guardWorkspace, guardEnvironment, policyFor, prepareAgyRun, preflightAgy, scanProject, unsafeWriteRoot, queryAgy, probeSandbox, agySandboxInfo, windowsSandboxSettings, workDir, removeWorkDir, timeLeft } from './agy-setup.mjs';
 import { spawnSync } from 'node:child_process';
 
 // read_file 把图片本身交给模型（2026-12 实测 gemini-4-neon 能说出图里的形状、颜色和数量），所以能做 visual 审查。
@@ -58,6 +58,15 @@ function agyArgs({ model, session, sandbox, sandboxSettings, runDir, addDirs = [
     ...addDirs.flatMap((d) => ['--add-dir', d]), '--add-dir', guardWorkspace()];
 }
 
+// agy 要等 MCP 服务器连上才开始请求模型，标了 disabled 的也等；有一个启动了却不应答时，实测（1.6.3）白等约 10 分钟才放弃它、
+// 照常往下做。事件流里什么都没有，只在日志里每 30 秒写一行。这里不停掉任务，只把在等谁、等了多久说出来。
+function mcpWait(line) {
+  const m = /MCP: \d+ server\(s\) still connecting(?: after ((?:\d+h)?(?:\d+m)?(?:[\d.]+s)?))?(?:: (.+))?$/.exec(line.trimEnd());
+  if (!m) return null;
+  const [, h = 0, min = 0, s = 0] = /^(?:(\d+)h)?(?:(\d+)m)?(?:([\d.]+)s)?$/.exec(m[1] ?? '') ?? [];
+  return { servers: m[2] ?? null, seconds: Number(h) * 3600 + Number(min) * 60 + Number(s) };
+}
+
 async function runAgy(options) {
   let out;
   const deadline = Math.min(options.deadline ?? Infinity, Date.now() + (options.timeoutMs ?? 120000));
@@ -71,7 +80,7 @@ async function runAgy(options) {
   return out;
 }
 async function runOnce({ agent, model = agent.model, cwd, addDirs = [], access = 'read', runDir, prompt, timeoutMs = 120000,
-  stallMin = 0, session, sandbox = false, probeCommands, web, stopOnStartFailure = false, onEvent, onRetry, deadline = Date.now() + timeoutMs }) {
+  stallMin = 0, session, sandbox = false, probeCommands, web, stopOnStartFailure = false, onEvent, onRetry, onMcpWait, deadline = Date.now() + timeoutMs }) {
   const out = { status: null, code: null, errors: [], notes: [], text: '', stderrTail: '', steps: 0, tools: [], result: null, retries: [] };
   const policy = policyFor({ cwd, addDirs, access, runDir, sandbox, probeCommands, web });
   let prepared;
@@ -93,7 +102,8 @@ async function runOnce({ agent, model = agent.model, cwd, addDirs = [], access =
     const onSignal = () => stop('cancelled');
     const onExit = () => { if (child.pid && child.exitCode === null) killTree(child.pid); prepared.cleanup(); };
     process.once('SIGINT', onSignal); process.once('SIGTERM', onSignal); process.once('exit', onExit);
-    let buf = '', lastAt = Date.now(), tools = 0, returnedId;
+    let buf = '', lastAt = Date.now(), tools = 0, returnedId, waiting = null;
+    const mcpFile = () => path.join(globalConfigDir(), 'mcp_config.json');
     const record = (line) => {
       let ev;
       try { ev = normalizeEvent(JSON.parse(line)); } catch { return; }
@@ -105,6 +115,8 @@ async function runOnce({ agent, model = agent.model, cwd, addDirs = [], access =
         if (session && returnedId !== session) out.errors.push(M.agyConversationChanged(session, returnedId));
       }
       if (ev.event === 'step_update') {
+        if (!out.steps) scanLog();
+        if (!out.steps && waiting) out.notes.push(M.agyMcpWaited(waiting.servers, M.duration(waiting.earlier + waiting.seconds), mcpFile()));
         out.steps++;
         if (ev.step_type === 'tool') {
           if (ev.state === 'ACTIVE') { running.set(ev.step_index, ev); tools++; }
@@ -137,6 +149,13 @@ async function runOnce({ agent, model = agent.model, cwd, addDirs = [], access =
     let logAt = 0, logRest = '', hookFailure;
     const scanLine = (line) => {
       hookFailure ??= /pre-tool hook "[^"]*foreman-guard[^"]*" failed:\s*(.*)/.exec(line)?.[1].slice(0, 300);
+      const wait = !out.steps && mcpWait(line);
+      if (wait) {
+        if (!waiting) onMcpWait?.(wait.servers);
+        // 数到 5 分钟会从头再数一轮：变小了就把上一轮的加进去。只认日志报的时长，不拿时钟算，免得把模型的响应时间也算成等待。
+        const earlier = (waiting?.earlier ?? 0) + (wait.seconds < waiting?.seconds ? waiting.seconds : 0);
+        waiting = { ...wait, earlier };
+      }
       const m = /Run: attempt (\d+) failed \((.*)\), retrying in ([\d.]+)(ms|s)\b/.exec(line);
       if (!m) return;
       const retry = { attempt: Number(m[1]), error: m[2], wait_s: Math.round(Number(m[3]) / (m[4] === 'ms' ? 1000 : 1)) };
@@ -181,7 +200,12 @@ async function runOnce({ agent, model = agent.model, cwd, addDirs = [], access =
         // 用了工具却没有决定记录，说明守卫没生效：和钩子出错一样按守卫故障处理，探针遇到也直接中止。
         if (tools && (!fs.existsSync(decisions) || fs.statSync(decisions).size <= before)) { out.errors.push(M.agyDecisionsMissing); out.errorCode = 'AGY_GUARD_FAILED'; }
         const result = out.result;
-        if (!result) out.errors.push(M.agyNoResult(out.stderrTail.trim()));
+        // 一步都没开始、日志里最后还在等 MCP 服务器：没有 result 就是因为它，写明是哪个。用户自己取消的不算。
+        if (!result && waiting && !out.steps && out.status !== 'cancelled') {
+          out.errors.push(M.agyMcpWaiting(waiting.servers, mcpFile()));
+          out.errorCode ??= 'AGY_MCP_WAITING';
+        }
+        else if (!result) out.errors.push(M.agyNoResult(out.stderrTail.trim()));
         else if (result.status !== 'SUCCESS') {
           const error = result.error || out.stderrTail || result.status, text = typeof error === 'string' ? error : JSON.stringify(error);
           // 实测 agy 有时在模型已经交回完整回复之后才报错（之后的一次请求被接口以 400 拒绝）：回复还在就照常采用，
@@ -390,7 +414,8 @@ async function agySession(run, schema, promptFor) {
     const out = await lowLevel({ access: repairing ? 'none' : access, runDir: dir, session: meta.session_id, sandbox: !repairing && sandbox,
       ...(!repairing && (exec || ctx.kind === 'discuss') ? { web: true } : {}),
       prompt: nextPrompt, timeoutMs: deadline - Date.now(), stallMin, onEvent: translate,
-      onRetry: (retry) => event({ type: 'api.retry', reason: agyRetryReason(retry.error), wait_s: retry.wait_s, attempt: retry.attempt }) });
+      onRetry: (retry) => event({ type: 'api.retry', reason: agyRetryReason(retry.error), wait_s: retry.wait_s, attempt: retry.attempt }),
+      onMcpWait: (servers) => event({ type: 'agy.mcp_wait', servers }) });
     errors.push(...out.errors); notes.push(...out.notes);
     meta.status = out.status; last = out.text;
     return meta.status === 'done' ? { last, canRepair: !!meta.session_id } : null;
