@@ -144,13 +144,17 @@ function codebuddyArgs({ model, effort, access, session, schema, ephemeral = fal
   return args;
 }
 
+// 没登录（required）或登录失效（failed）时 CodeBuddy 只回这句固定的英文、用量全是 0，之后有时发一条带同样报错的 result，
+// 有时既不发 result 也不退出（2.188.1 实测），不认出来就要等到判卡死。有用量的是模型自己写的，不算。
+const SIGN_IN = /^Authentication (?:required|failed)\. Please use \/login\b/;
+
 function runCodebuddy({ agent, args, access, cwd, prompt = '', timeoutMs = 120000, stallMin = 0, runDir, onEvent }) {
   return new Promise((resolve) => {
     const { file, pre } = codebuddyCommand(agent);
     const out = { code: null, status: null, stdout: '', stderrTail: '', text: '', errors: [], events: 0, messages: [], questions: [],
       usage: { input_tokens: 0, cached_input_tokens: 0, output_tokens: 0, reasoning_output_tokens: 0 }, cost: 0,
       structured: null, sessionId: null, isError: false };
-    const configDir = codebuddyConfigDir(agent?.config_dir || process.env.CODEBUDDY_CONFIG_DIR);
+    const configuredDir = agent?.config_dir || process.env.CODEBUDDY_CONFIG_DIR, configDir = codebuddyConfigDir(configuredDir);
     const settingsError = access == null ? null : unsafeUserSettings(configDir, access);
     if (settingsError) { out.status = 'failed'; out.errors.push(settingsError); resolve(out); return; }
     // foreman's tool list, permission flags and hook are meant to be the whole policy. Plugins listed in
@@ -178,6 +182,11 @@ function runCodebuddy({ agent, args, access, cwd, prompt = '', timeoutMs = 12000
       stopped = true;
       out.status = status;
       if (child?.pid) killTree(child.pid);
+    };
+    const signedOut = () => {
+      if (stopped) return;
+      out.errors.push(M.codebuddySignIn(configuredDir ? configDir : null));
+      stop('auth_failed');
     };
     const onSignal = () => stop('cancelled');
     child = spawnCli(file, [...pre, ...args], { cwd, env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32' }, {
@@ -210,6 +219,7 @@ function runCodebuddy({ agent, args, access, cwd, prompt = '', timeoutMs = 12000
           assistantUsage.set(ev.message?.id || 'anonymous-' + (++anonymousUsageId), u);
           refreshUsage();
         }
+        if (SIGN_IN.test(text.trim()) && !u?.input_tokens && !u?.output_tokens) signedOut();
       } else if (ev.type === 'result') {
         out.isError = ev.is_error === true || (ev.subtype != null && ev.subtype !== 'success');
         if (isObject(ev.structured_output)) out.structured = ev.structured_output;
@@ -220,7 +230,10 @@ function runCodebuddy({ agent, args, access, cwd, prompt = '', timeoutMs = 12000
           refreshUsage();
         }
         const errors = Array.isArray(ev.errors) ? ev.errors : ev.errors == null ? [] : [ev.errors];
-        for (const message of errors) out.errors.push(typeof message === 'string' ? message : JSON.stringify(message));
+        for (const message of errors) {
+          if (SIGN_IN.test(message)) signedOut();
+          else out.errors.push(typeof message === 'string' ? message : JSON.stringify(message));
+        }
       }
       const turnUsage = usageFromEvent(ev);
       if (turnUsage?.kind === 'stage') usageStages.set(turnUsage.id, turnUsage.usage);
@@ -579,6 +592,10 @@ async function checkCodebuddyAgent(name, agent, efforts = [], catalog = () => co
   const reply = await call(codebuddyArgs({ model: agent.model, effort: null, access: 'none', ephemeral: true, cwd }), 'none', 'Reply with the single word OK.');
   out.ok = reply.status === 'done';
   out.reply = reply.text.trim().slice(0, 40);
+  if (reply.status === 'auth_failed') {
+    Object.assign(out, { auth_error: true, error: reply.text.trim(), fix: failed(reply) });
+    return finish();
+  }
   if (!out.ok) { out.error = failed(reply); out.fix = M.fixCodebuddyRun(name, out.error); return finish(); }
   for (const item of efforts) {
     const ok = item.variant === 'default' || LEVELS.includes(item.variant);

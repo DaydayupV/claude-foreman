@@ -530,7 +530,7 @@ async function execute(ctx, { run: runAgent, stats: sessionStats = () => null, d
       const pad = (n) => String(n).padStart(2, '0');
       const local = date && `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
       r.errors.push(M.quotaExhausted(modelShown, local));
-    } else if (meta.status === 'auth_failed') {
+    } else if (meta.status === 'auth_failed' && !r.status) {
       r.errors.push(M.codexAuthFailed(modelShown, Object.keys(process.env).some((k) => k.toUpperCase() === 'CODEX_API_KEY' && process.env[k])));
     }
 

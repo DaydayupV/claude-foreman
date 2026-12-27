@@ -439,6 +439,27 @@ test('取消：运行中的 CodeBuddy 子进程会响应 cancel 标记', async (
   assert.equal(output(await running.done, 1).status, 'cancelled');
 });
 
+test('没登录或登录失效时马上停下并提示去登录，不用等到超时；模型自己写出这句话的不算', async (t) => {
+  const h = sandbox(t), required = 'Authentication required. Please use /login command to sign in to your account', slow = { timeout: 60000 };
+  configure(h, { run_access: 'edit' }, (c) => { c.modules.default.discuss.complex = [{ agent: 'cb' }]; c.modules.default.run.complex = [{ agent: 'cb' }]; });
+  const discuss = (scenario) => h.bridge(taskArgs(h, 'discuss', ['--agent', 'cb']), { env: h.scenario(scenario).env, input: '议题', ...slow });
+  for (const scenario of [{ signed_out: required }, { signed_out: required.replace('required', 'failed') }, { signed_out: required, signed_out_result: true }]) {
+    const r = output(await discuss(scenario), 1);
+    assert.equal(r.status, 'auth_failed'); assert.deepEqual(r.errors, [M.codebuddySignIn(null)]);
+  }
+  // 执行也一样，不附 Codex 的修法
+  const exec = output(await h.bridge(taskArgs(h), { env: h.scenario({ signed_out: required }).env, input: '任务', ...slow }), 1);
+  assert.equal(exec.status, 'auth_failed'); assert.deepEqual(exec.errors, [M.codebuddySignIn(null)]);
+  const checked = output(await h.bridge(['check', '--agent', 'cb'], { env: h.scenario({ signed_out: required }).env, ...slow }), 1).agents.cb;
+  assert.deepEqual([checked.ok, checked.auth_error, checked.error, checked.fix], [false, true, required, M.codebuddySignIn(null)]);
+  // 登录信息跟着配置目录走，单独指定过的要写明
+  const dir = path.join(h.home, 'other-codebuddy'); fs.mkdirSync(dir);
+  configure(h, { config_dir: dir }, (c) => { c.modules.default.discuss.complex = [{ agent: 'cb' }]; });
+  assert.deepEqual(output(await discuss({ signed_out: required }), 1).errors, [M.codebuddySignIn(dir)]);
+  // 有用量的是模型自己的回答，比如引用了这句报错
+  assert.equal(output(await discuss({ tool_calls: [{ type: 'text', text: required }] })).status, 'done');
+});
+
 test('额度用尽映射 quota_exhausted；超时会终止运行中的 CLI', async (t) => {
   const h = sandbox(t);
   configure(h, {}, (c) => { c.modules.default.discuss.complex = [{ agent: 'cb' }]; });

@@ -155,7 +155,7 @@ test('会话提醒列出未正常结束的执行任务，取消后不再列出',
   const context = () => h.hook('session-reminder.mjs').then((r) => output(r).hookSpecificOutput.additionalContext);
   const before = await context();
   for (const status of ['timeout', 'stalled', 'quota_exhausted', 'interrupted']) assert.ok(before.includes(`exec-${status}`));
-  assert.ok(before.includes('exec-auth_failed｜run｜合成任务｜认证失败（401）'));
+  assert.ok(before.includes('exec-auth_failed｜run｜合成任务｜认证失败，要重新登录'));
   assert.ok(!before.includes('ignored-'));
   const result = output(await h.bridge(['cancel', '--run', 'exec-timeout']));
   assert.equal(result.dismissed, true);

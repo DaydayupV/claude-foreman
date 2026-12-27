@@ -43,6 +43,12 @@ else if (operation === 'help') {
     emit({ type: 'result', subtype: 'error_during_execution', is_error: true, errors: ['RESOURCE_EXHAUSTED: quota exhausted'], permission_denials: [] });
   } else {
     emit({ type: 'system', subtype: 'init', tools: ['Read', 'Glob', 'Grep'] });
+    // 没登录时真实的 CodeBuddy 只回一句固定的话、用量全是 0，之后有时再发一条带同样报错的 result，但不退出
+    if (s.signed_out) {
+      emit({ type: 'assistant', message: { role: 'assistant', id: 'signed-out', content: [{ type: 'text', text: s.signed_out }], usage: { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0 } } });
+      if (s.signed_out_result) emit({ type: 'result', subtype: 'error_during_execution', is_error: true, errors: [s.signed_out], permission_denials: [] });
+      await new Promise(() => setInterval(() => {}, 1000));
+    }
     await replay(s.steps);
     for (const [name, content] of Object.entries(s.files || {})) await replay([{ files: { [name]: content } }]);
     for (const [i, call] of (s.tool_calls || []).entries()) {
