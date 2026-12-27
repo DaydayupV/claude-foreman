@@ -58,8 +58,8 @@ function agyArgs({ model, session, sandbox, sandboxSettings, runDir, addDirs = [
     ...addDirs.flatMap((d) => ['--add-dir', d]), '--add-dir', guardWorkspace()];
 }
 
-// agy 要等 MCP 服务器连上才开始请求模型，标了 disabled 的也等；有一个启动了却不应答时，实测（1.6.3）白等约 10 分钟才放弃它、
-// 照常往下做。事件流里什么都没有，只在日志里每 30 秒写一行。这里不停掉任务，只把在等谁、等了多久说出来。
+// agy 要等 MCP 服务器连上才开始请求模型，标了 disabled 的也等；有一个启动了却不应答时，白等 5 分钟
+// （macOS 上 1.5.13、1.5.30）或约 10 分钟（Windows 上 1.6.3）才放弃它、照常往下做。事件流里什么都没有，只在日志里每 30 秒写一行。这里不停掉任务，只把在等谁、等了多久说出来。
 function mcpWait(line) {
   const m = /MCP: \d+ server\(s\) still connecting(?: after ((?:\d+h)?(?:\d+m)?(?:[\d.]+s)?))?(?:: (.+))?$/.exec(line.trimEnd());
   if (!m) return null;

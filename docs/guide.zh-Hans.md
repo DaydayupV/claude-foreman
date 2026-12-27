@@ -388,7 +388,7 @@ Claude Code 在服务器上、通过 SSH 调用这台电脑上的 foreman 时，
 - **对你自己用 agy 的影响**：没有。你自己用 agy CLI 或 Antigravity 桌面版时不会加载守卫。只有一个例外：你手动续接 foreman 建的 agy 会话时会加载它，这时工具调用会被拦下，新开一个会话就好。
 - **讨论和审查**只能读文件，范围是项目和你用 `--add-dir` 加的目录。agy 的沙箱通过插件检测的机器上，它还能在沙箱里跑只读命令；Windows 上暂时不行，因为那里 agy 的沙箱能读到用户目录以外的文件夹。
 - **上网和浏览器**：讨论和执行时 agy 能搜网页。它的浏览器子 agent 也放开了：它通过 Chrome 的远程调试操作你自己正在用的 Chrome，所以是带着你的登录状态在做事；你在 `chrome://inspect/#remote-debugging` 打开远程调试后它才连得上。它能读你已经打开的标签页，也能以你的身份操作网站、本机服务和内网系统。审查时这些都不放开。
-- **MCP 服务器**：agy 会启动你全局 agy 配置里的每个 MCP 服务器，标了 `disabled` 的也一样。有一个启动了却不应答时，每次开工前要白等约 10 分钟。foreman 会显示它在等哪个服务器，并在结果里写明；修好那个服务器，或者从 `~/.gemini/config/mcp_config.json` 里删掉它的条目。
+- **MCP 服务器**：agy 会启动你全局 agy 配置里的每个 MCP 服务器，标了 `disabled` 的也一样。有一个启动了却不应答时，每次开工前要白等 5 到 10 分钟。foreman 会显示它在等哪个服务器，并在结果里写明；修好那个服务器，或者从 `~/.gemini/config/mcp_config.json` 里删掉它的条目。
 - **什么时候不用 agy**：项目里有 agy 自己的钩子、MCP 或插件配置，或者你的全局 `hooks.json` 里还有启用的钩子时，foreman 没法替它们担保，这次就不派 agy，并写明是哪个文件挡住了。
 - **卸载守卫**：让 Claude Code 运行 `agy-guard uninstall`。插件已经删了没法运行的话，直接删掉 `~/.claude/foreman/agy-guard/` 这个文件夹。还用着旧版守卫的，再从 `~/.gemini/config/hooks.json` 里删掉名叫 `foreman-guard` 的那一条和同一目录下的 `foreman-agy-guard.mjs`、`foreman-agy-guard.cmd`、`foreman-agy-guard.sh`。
 
